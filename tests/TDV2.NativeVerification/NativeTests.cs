@@ -77,6 +77,10 @@ internal static partial class NativeTests
             return await SiteProfileReadOnly.Run(Console.ReadLine() ?? "");
         }
         if (args.Contains("--digital-generation-readonly")) return await DigitalPopulationReadOnly.Generation();
+        if (args is ["--digital-institutional-readonly"]) return await DigitalPopulationReadOnly.Run(institutional:true);
+        if (args is ["--digital-branch-readonly", var unit, var code, var year] && int.TryParse(year, out var exercise))
+            return await DigitalPopulationReadOnly.Run(branch: new(unit, code, exercise));
+        if (args.Contains("--digital-branch-readonly") || args.Contains("--digital-institutional-readonly")) return 2;
         if (args.Contains("--digital-population-readonly")) return await DigitalPopulationReadOnly.Run(privateEmployeeConflicts: args.Contains("--private-employee-conflicts"));
         if (args.Contains("--database-check")) return await DatabaseInspection.Run(args);
         var database = new NativeDatabase();

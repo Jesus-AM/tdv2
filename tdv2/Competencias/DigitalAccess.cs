@@ -22,7 +22,7 @@ public static class DigitalRoutes
 public interface IDigitalNexo : INexoProfiles
 {
     Task<JsonNode> Represent(string action, string actor, JsonObject? data, CancellationToken ct);
-    Task<NexoPopulationPerson[]> Population(string[] units, string[] validUnits, CancellationToken ct)
+    Task<NexoScopedPopulation> Population(string[] units, Unit[] validUnits, CancellationToken ct, bool institutional)
         => throw new DomainProblem(503, "No está disponible la población con acceso a la encuesta.");
 }
 public sealed class DigitalNexo : IDigitalNexo
@@ -38,8 +38,8 @@ public sealed class DigitalNexo : IDigitalNexo
     public Task<Profile> ForUser(long userId, CancellationToken ct) => profiles.ForUser(userId, ct);
     public Task<IReadOnlyList<NexoIdentity>> IdentitiesForAddresses(string[] addresses, CancellationToken ct) => profiles.IdentitiesForAddresses(addresses, ct);
     public Task<IReadOnlyList<Grant>> Grants(string email, CancellationToken ct) => profiles.Grants(email, ct);
-    public Task<NexoPopulationPerson[]> Population(string[] units, string[] validUnits, CancellationToken ct)
-        => profiles.Population(DigitalAccess.EmployeeRoles, units, validUnits, ct);
+    public Task<NexoScopedPopulation> Population(string[] units, Unit[] validUnits, CancellationToken ct, bool institutional)
+        => profiles.Population(DigitalAccess.EmployeeRoles, units, validUnits, ct, institutional);
     public Task<JsonNode> Represent(string action, string actor, JsonObject? data, CancellationToken ct) => operations.Represent(action, actor, data, ct);
 }
 public sealed record DigitalUnitOption(string Id, string Code, string? Description, int Level, string? Parent, bool LevelKnown, string[]? Ancestors = null, string? ParentName = null)

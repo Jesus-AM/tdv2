@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.Configuration;
 using Tdv2.Competencias;
 
 namespace Tdv2.NativeVerification;
@@ -21,6 +22,12 @@ internal sealed partial class DigitalTests
     private async Task BrowserPopulation()
     {
         for (var i = 3; i <= 10; i++) { await PopulationPerson(i, i.ToString("D4"), "A4"); await Seed(i.ToString("D4"), "A4", 1, i <= 8); }
+        await Nexo("""
+            INSERT INTO fixture_users SELECT 1000+i,2000+i,'root-'||i||'@uacj.mx','Persona sintética','individual',lpad(i::text,4,'0'),'ROOT','adscripcion'
+                FROM generate_series(11,113) i;
+            INSERT INTO fixture_roles SELECT usuario_aplicacion_id,email,31,'participante','Participante' FROM fixture_users WHERE usuario_aplicacion_id BETWEEN 1011 AND 1113;
+            """);
+        for (var i = 11; i <= 48; i++) await Seed(i.ToString("D4"), "ROOT", 2, i <= 39);
         await shared.Sql("INSERT INTO unidades_responsables_poa(id_ur,ejercicio,cve_ur,desc_ur,nivel_ur,estatus_ur,presente,tipo_ur) VALUES('ROOT',2026,'000','Institución sintética',1,'Activo',true,'N'); UPDATE unidades_responsables_poa SET id_ur_pertenece='ROOT' WHERE id_ur IN ('A','B'); UPDATE unidades_responsables_poa SET tipo_ur='N' WHERE id_ur='A3'");
     }
     private async Task PopulationResponsibility()
@@ -31,6 +38,49 @@ internal sealed partial class DigitalTests
     private void AddPopulationTests(List<(string Name, Func<NativeApplication, HttpClient, Task> Work)> cases)
     {
         void Test(string name, Func<NativeApplication, HttpClient, Task> work) => cases.Add(("Población: " + name, work));
+        Test("UR varchar(32): endpoint y diagnóstico coinciden con roles repetidos y otra rama", async (app, client) =>
+        {
+            await shared.Sql("""
+                INSERT INTO unidades_responsables_poa(id_ur,ejercicio,cve_ur,desc_ur,num_empleado,id_ur_pertenece,nivel_ur,estatus_ur,presente) VALUES
+                ('9474',2027,'23000','Rama A','0001',null,2,'Activo',true),
+                ('9475',2027,'23100','Dependencia A',null,'9474',3,'Activo',true),
+                ('9500',2027,'24000','Rama B','0002',null,2,'Activo',true)
+                """);
+            await Nexo("""UPDATE fixture_users SET "ID_UR"=CASE WHEN usuario_id=20 THEN '9474' ELSE '9500' END""");
+            for (var i = 3; i <= 5; i++) await PopulationPerson(i, i.ToString("D4"), "9475");
+            await Nexo("INSERT INTO fixture_roles SELECT * FROM fixture_roles WHERE usuario_aplicacion_id=1003");
+            await Seed("0003","9475",2,true);
+            await Seed("0004","9475",1,false);
+            await Seed("0005","9475",1,false);
+            await Seed("0099","9475",2,true); // Entrega histórica sin acceso vigente.
+            await Role("administrador");
+            await Login(app,client);
+            var summary = (await Json(await client.GetAsync(Base + "/api/avance?unit=9474&level=2")))["summary"]!;
+            Check(summary["target"]?.GetValue<int>()==4 && summary["completed"]?.GetValue<int>()==1
+                && summary["inProgress"]?.GetValue<int>()==2 && summary["notStarted"]?.GetValue<int>()==1
+                && summary["participation"]?.GetValue<double>()==25 && summary["populationProblem"] is null);
+            var historical = (await Json(await client.GetAsync(Base + "/api/resultados?unit=9474&level=2")))["summary"]!;
+            Check(historical["completed"]?.GetValue<int>()==2);
+
+            var settings = Configuration;
+            settings["ConnectionStrings:Tdv2"] = shared.Admin;
+            settings["ConnectionStrings:CompetenciasDigitales"] = diagnosis;
+            using var output = new StringWriter();
+            Check(await DigitalPopulationReadOnly.Run(new ConfigurationBuilder().AddInMemoryCollection(settings).Build(),output,
+                branch:new("9474","23000",2027))==0, "Falló la comprobación de solo lectura de la rama sintética");
+            var rows = output.ToString().Split('\n',StringSplitOptions.RemoveEmptyEntries).Select(line=>JsonNode.Parse(line)!).ToArray();
+            JsonNode Counts(string phase) => rows.Single(r=>(string?)r["phase"]==phase && (string?)r["status"]=="COUNTS")["data"]!;
+            var branch = Counts("survey.branch");
+            var comparison = branch["Comparison"]!;
+            Check(comparison["Both"]!.GetValue<int>()==1 && comparison["StoredWithoutMatchingEmployee"]!.GetValue<int>()==1
+                && comparison["StoredWithUnconfirmedOwner"]!.GetValue<int>()==0);
+            Check(Counts("nexo.membership")["eligibleApplicationUsers"]!.GetValue<int>()==5 && Counts("population.validation")["verified"]!.GetValue<bool>());
+            Check(JsonNode.DeepEquals(branch["Target"],summary["target"]) && JsonNode.DeepEquals(branch["Completed"],summary["completed"])
+                && JsonNode.DeepEquals(branch["Participation"],summary["participation"]) && JsonNode.DeepEquals(branch["historicalCompleted"],historical["completed"]));
+            await Role("responsable_ur");
+            await Status(client.GetAsync(Base + "/api/avance?unit=9500"),403);
+            Check((await Json(await client.GetAsync(Base + "/api/avance")))["summary"]!["target"]!.GetValue<int>()==4);
+        });
         Test("10 personas, 6 finalizadas, 2 en curso, 2 sin iniciar; roles duplicados y sin usuarios locales", async (app, client) =>
         {
             for (var i = 3; i <= 10; i++) await PopulationPerson(i, i.ToString("D4"), "A4");
@@ -111,12 +161,14 @@ internal sealed partial class DigitalTests
             await Role("administrador"); await Login(app, client);
             await Nexo("UPDATE fixture_users SET origen_ur='multiple',\"ID_UR\"=NULL WHERE usuario_id=21");
             var progress = await Json(await client.GetAsync(Base + "/api/avance"));
-            Check(progress["summary"]!["populationAvailable"]!.GetValue<bool>() == false && progress["summary"]!["target"] is null && progress["summary"]!["completed"] is null);
+            Check(progress["summary"]!["populationAvailable"]!.GetValue<bool>() && progress["summary"]!["target"]!.GetValue<int>()==2);
+            var branch = (await Json(await client.GetAsync(Base + "/api/avance?unit=A")))["summary"]!;
+            Check(branch["target"] is null && branch["participation"] is null && branch["confirmedCompleted"] is not null);
             await Nexo("UPDATE fixture_users SET origen_ur='adscripcion',\"ID_UR\"='A3',num_empleado='0001' WHERE usuario_id=21");
             progress = await Json(await client.GetAsync(Base + "/api/avance")); Check(progress["summary"]!["target"]!.GetValue<int>()==2);
             await Nexo("UPDATE fixture_users SET num_empleado='0002' WHERE usuario_id=21");
             // El doble simula fallo exclusivamente en lectura colectiva; las consultas personales siguen disponibles.
-            await Nexo("CREATE FUNCTION fixture_population_unit(text) RETURNS text LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic population unavailable'; END $$; CREATE OR REPLACE VIEW nexo_usuarios AS SELECT usuario_aplicacion_id,usuario_id,email,nombre,tipo_cuenta,num_empleado,CASE WHEN usuario_id=21 THEN fixture_population_unit(\"ID_UR\") ELSE \"ID_UR\" END AS \"ID_UR\",origen_ur,\"CVE_UR\",\"ID_UR_SUPERIOR\" FROM fixture_effective_users");
+            await Nexo("CREATE FUNCTION fixture_population_unit(text) RETURNS text LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic population unavailable'; END $$; CREATE OR REPLACE VIEW nexo_usuarios AS SELECT usuario_aplicacion_id,usuario_id,email,nombre,tipo_cuenta,num_empleado,CASE WHEN usuario_id=21 THEN fixture_population_unit(\"ID_UR\") ELSE \"ID_UR\" END::varchar(32) AS \"ID_UR\",origen_ur,\"CVE_UR\",\"ID_UR_SUPERIOR\" FROM fixture_effective_users");
             try
             {
                 progress = await Json(await client.GetAsync(Base + "/api/avance")); Check(progress["summary"]!["target"] is null && !progress["summary"]!["populationAvailable"]!.GetValue<bool>());

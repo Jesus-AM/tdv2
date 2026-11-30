@@ -1,3 +1,36 @@
+# 2026-11-27 — Contraste de Avance por dependencia y Resultados generales
+
+Para **Todas las unidades autorizadas** en la vista institucional, ejecute el verificador Release desde la raíz del repositorio.
+
+```powershell
+dotnet tests/TDV2.NativeVerification/bin/Release/net10.0/TDV2.NativeVerification.dll --digital-institutional-readonly
+```
+
+Compare `nexo.membership.eligibleApplicationUsers` con `survey.institutional.Target`. La primera cifra cuenta usuarios individuales con rol vigente en la publicación de Competencias. La segunda es la tarjeta del reporte. Una adscripción pendiente puede dejar una rama sin denominador, aunque ambas cifras institucionales estén comprobadas. El filtro de nivel de Avance sólo cambia las filas del desglose.
+
+En `survey.institutional` y `survey.branch`, `Comparison` contrasta las finalizadas vigentes por unidad guardada y por padrón actual en la misma lectura de encuestas. Sus campos permiten investigar una diferencia como la de 36 registradas y 35 comprobadas.
+
+- `Both` cuenta las entregas comprobadas en ambos conjuntos.
+- `StoredWithoutMatchingEmployee` cuenta las registradas sin coincidencia de empleado en el padrón consultado. `StoredWithUnconfirmedOwner` cuenta las que sí coinciden por empleado y carecen de titular comprobado en ese padrón. La suma de ambos grupos y `Both` debe dar `StoredInScope`.
+- `ConfirmedOutsideStoredScope` cuenta las finalizadas del padrón cuya unidad guardada queda fuera del conjunto comprobado. Sumada a `Both` da `ConfirmedInRoster`. Para atribuir una diferencia a una baja o a un traslado se necesita evidencia de ese cambio.
+- `Knowledge.Score` y `Knowledge.Evaluated` corresponden al promedio sobre 100 y a las personas con puntaje guardado. Una encuesta reabierta sale del promedio hasta la siguiente entrega. `historicalCompleted` corresponde a Resultados generales con su filtro histórico de nivel 2.
+
+Desde la raíz de la instalación, con las conexiones de lectura autorizadas de TDV2, Competencias y su publicación de Nexo, el operador puede contrastar la **UR 23000**, nivel 2, **ID 9474**, ejercicio **2027**. Se requiere el proyecto de verificación compilado con esta corrección.
+
+```powershell
+dotnet tests/TDV2.NativeVerification/bin/Release/net10.0/TDV2.NativeVerification.dll --digital-branch-readonly 9474 23000 2027
+```
+
+Para verificar antes del despliegue, ejecute el diagnóstico compilado con la corrección de tipos de Nexo. El comando impone `default_transaction_read_only=on` en las tres conexiones y valida la rama en el catálogo vigente antes de calcular sus cifras. Imprime agregados sin nombres, empleados, respuestas ni informes individuales.
+
+- `survey.canonicalStates` cuenta personas con acceso vigente y cruza las encuestas por identidad. Compare `finalizedPercentage` con **Porcentaje de avance** y `confirmedCompleted` con las finalizadas comprobadas. Una entrega bajo otro ID sigue contando si corresponde a una persona vigente de la rama. Una reapertura deja de contar como entrega vigente.
+- `survey.branch` muestra los indicadores de Avance y `historicalCompleted`, el total que debe aparecer en **Resultados generales** al seleccionar esa UR y todos los puestos. Se usa el último envío definitivo de cada encuesta del ciclo, con su adscripción al entregar. Las claves, los niveles y las relaciones entre superiores permiten comparar ejercicios. Si desapareció una unidad, la entrega sólo se agrega al superior cuya correspondencia pudo verificarse.
+- `BRANCH_MISMATCH` indica que el catálogo vigente no acredita la combinación de ID, clave, nivel y ejercicio solicitada. Un porcentaje nulo deja el avance pendiente. Los conteos comprobados siguen disponibles cuando una identidad o adscripción podría cambiar el denominador. Una caída completa de la publicación sólo permite informar las encuestas registradas por su unidad guardada.
+
+Tras corregir el `42883`, compruebe que `population.validation` termina con `OK`. Si `verified=true` y los estados están resueltos, el numerador es `survey.branch.Completed` y el denominador es `survey.branch.Target`. Para un denominador positivo, `Participation` debe coincidir con `100 × Completed / Target`. En ese caso, `ConfirmedCompleted` puede quedar nulo porque `Completed` ya contiene la cifra completa. En el diagnóstico comunicado por el operador, 113 correspondía a toda la aplicación y 31 al historial de entregas de la rama.
+
+Las lecturas de Nexo, del catálogo y de la encuesta se toman en conexiones distintas. Al comparar con la pantalla, use los mismos filtros y tenga en cuenta altas, bajas, reaperturas o entregas producidas entre ambas consultas.
+
 # 2026-11-26 — Acceso por sitio y adscripción institucional
 
 | Sitio | Conexión de publicación | Comprobación de destino | Datos de trabajo |

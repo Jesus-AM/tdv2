@@ -14,6 +14,7 @@ namespace Tdv2.NativeVerification;
 // de guardado, auditoría, sincronización o migración. No imprime filas personales.
 internal static class DigitalPopulationReadOnly
 {
+    internal sealed record Branch(string Id, string Code, int Year);
     internal static string ReadOnlyConnection(string raw) => new NpgsqlConnectionStringBuilder(raw) {
         IncludeErrorDetail = false, LogParameters = false, Timeout = 8, CommandTimeout = 20,
         Options = "-c default_transaction_read_only=on -c statement_timeout=20000"
@@ -25,7 +26,7 @@ internal static class DigitalPopulationReadOnly
             "42501" => "permiso de lectura insuficiente",
             "42P01" => "relación requerida no publicada o esquema pendiente",
             "42703" => "columna requerida ausente en contrato o esquema",
-            "42883" => "función u operador incompatible con tipos publicados",
+            "42883" => IncompatibleSignature(p),
             "42804" => "tipo de dato incompatible",
             "25006" => "escritura impedida por conexión de sólo lectura",
             "57014" => "consulta cancelada o tiempo límite",
@@ -42,6 +43,17 @@ internal static class DigitalPopulationReadOnly
         IOException => "CONFIG_IO; detalle=no fue posible leer el archivo de configuración",
         _ => "tipo=" + error.GetType().Name + "; detalle=error sin datos sensibles"
     };
+
+    private static string IncompatibleSignature(PostgresException error)
+    {
+        // Sólo tipos y operadores de esta consulta. Un mensaje del proveedor
+        // también podría incluir nombres privados de funciones o expresiones.
+        const string type = @"(?:character varying|text|bigint|integer|boolean|jsonb|unknown)(?:\[\])?";
+        var signature = System.Text.RegularExpressions.Regex.Match(error.MessageText,
+            $@"(?<![\w.]){type} (?:<@|@>|=|<>|<=|>=|<|>) {type}(?![\w.\[])");
+        return "función u operador incompatible con tipos publicados; posición=" + error.Position
+            + (signature.Success ? "; firma=" + signature.Value : "");
+    }
 
     internal static IConfiguration LocalConfiguration()
     {
@@ -74,7 +86,7 @@ internal static class DigitalPopulationReadOnly
         { output.WriteLine(JsonSerializer.Serialize(new { phase, status="ERROR", readOnly=true, error=SafeError(error) })); return 1; }
     }
 
-    public static async Task<int> Run(IConfiguration? supplied = null, TextWriter? output = null, bool privateEmployeeConflicts = false)
+    public static async Task<int> Run(IConfiguration? supplied = null, TextWriter? output = null, bool privateEmployeeConflicts = false, Branch? branch = null, bool institutional = false)
     {
         output ??= Console.Out;
         var failed = false;
@@ -145,7 +157,7 @@ internal static class DigitalPopulationReadOnly
         await Step("nexo.membership", () => Counts("nexo.membership", "CompetenciasDigitalesNexo", """
             SELECT jsonb_build_object('publishedUsers',count(DISTINCT u.usuario_id),
                 'individuals',count(DISTINCT u.usuario_id) FILTER(WHERE tipo_cuenta='individual'),
-                'eligibleApplicationUsers',count(DISTINCT u.usuario_id) FILTER(WHERE tipo_cuenta='individual' AND EXISTS(
+                'eligibleApplicationUsers',count(DISTINCT u.usuario_id) FILTER(WHERE u.usuario_id>0 AND tipo_cuenta='individual' AND EXISTS(
                     SELECT 1 FROM public.nexo_usuario_rol r WHERE r.usuario_aplicacion_id=u.usuario_aplicacion_id AND r.email=u.email AND r.rol_clave=ANY($1))),
                 'withoutAcceptedRole',count(DISTINCT u.usuario_id) FILTER(WHERE tipo_cuenta='individual' AND NOT EXISTS(
                     SELECT 1 FROM public.nexo_usuario_rol r WHERE r.usuario_aplicacion_id=u.usuario_aplicacion_id AND r.email=u.email AND r.rol_clave=ANY($1))))::text
@@ -156,10 +168,10 @@ internal static class DigitalPopulationReadOnly
         var catalogValid = await Step("catalog.hierarchy", async () => {
             var units = new List<Unit>();
             await using var connection = await dbs.Open("Tdv2");
-            await using var q = new NpgsqlCommand("SELECT id_ur,cve_ur,nivel_ur,id_ur_pertenece,tipo_ur,estatus_ur FROM public.unidades_responsables_poa WHERE presente AND ejercicio=(SELECT max(ejercicio) FROM public.unidades_responsables_poa WHERE presente)", connection);
+            await using var q = new NpgsqlCommand("SELECT id_ur,cve_ur,nivel_ur,id_ur_pertenece,tipo_ur,estatus_ur,ejercicio FROM public.unidades_responsables_poa WHERE presente AND ejercicio=(SELECT max(ejercicio) FROM public.unidades_responsables_poa WHERE presente)", connection);
             await using var r = await q.ExecuteReaderAsync();
             while (await r.ReadAsync()) units.Add(new(r.GetString(0), r.GetString(1), null, r.IsDBNull(2) ? 0 : r.GetInt32(2), r.IsDBNull(3) ? null : r.GetString(3),
-                0, null, true, r.IsDBNull(5) ? "" : r.GetString(5), r.IsDBNull(4) ? null : r.GetString(4), !r.IsDBNull(2)));
+                r.GetInt32(6), null, true, r.IsDBNull(5) ? "" : r.GetString(5), r.IsDBNull(4) ? null : r.GetString(4), !r.IsDBNull(2)));
             scope = new DigitalScope(new(new("diagnostic@example.invalid", "diagnóstico", null, null), [new(1,"administrador", "diagnóstico")], []), new(units));
             valid = scope.Directory.Units.Values.Where(u => scope.Chain(u.Id) is not null).Select(u => u.Id).ToArray();
             var roots = scope.Allowed.Where(u => u.Level == 2).ToArray();
@@ -184,13 +196,21 @@ internal static class DigitalPopulationReadOnly
                 chainReasons = scope.Allowed.GroupBy(ChainProblem).ToDictionary(g => g.Key, g => g.Count()) });
         });
 
+        if (branch is not null)
+        {
+            var root = scope?.Directory.Get(branch.Id);
+            if (!catalogValid || root is not { Level: 2 } || root.Code != branch.Code || root.Year != branch.Year || scope!.Chain(root.Id) is null)
+            { Write("survey.branch", "ERROR", "BRANCH_MISMATCH: comprobar ID, clave, nivel y ejercicio vigente."); return 1; }
+            filtered = scope.Filter(branch.Id);
+        }
         NexoPopulationInspection? inspection = null; var populationVerified = false;
         if (applicationValid && catalogValid)
             await Step("population.validation", async () => {
-                inspection = await profiles.InspectPopulation(DigitalAccess.EmployeeRoles, scope!.Allowed.Select(u => u.Id).ToArray(), valid, default);
-                Write("population.validation", "COUNTS", new { inspection.Candidates, inspection.Issues, verified = !inspection.Invalid });
-                populationVerified = !inspection.Invalid;
-                if (!populationVerified) { failed = true; Write("population.validation", "INCIDENCE", "POPULATION_INTEGRITY: una incidencia basta para impedir certificar el total. No se excluyen personas ni se publica un subconjunto."); }
+                var selectedUnits = branch is null ? scope!.Allowed.Select(u => u.Id).ToArray() : filtered;
+                inspection = await profiles.InspectPopulation(DigitalAccess.EmployeeRoles, selectedUnits, valid.Select(id => scope!.Directory.Get(id)!).ToArray(), default, institutional);
+                populationVerified = institutional ? !inspection.Scoped.UnknownIdentity : !inspection.Scoped.Affects(filtered.ToHashSet(StringComparer.Ordinal));
+                Write("population.validation", "COUNTS", new { inspection.Candidates, inspection.Issues, verified = populationVerified });
+                if (!populationVerified) { failed = true; Write("population.validation", "INCIDENCE", "POPULATION_INTEGRITY: hay personas cuya pertenencia al conjunto consultado está pendiente."); }
             });
         else Write("population.validation", "SKIPPED", "Requiere aplicación y catálogo comprobados.");
 
@@ -226,17 +246,18 @@ internal static class DigitalPopulationReadOnly
 
         // Sólo booleanos y agregados: no descarga perfiles, respuestas, correos o nombres.
         var matching = inspection?.People.Select(p => p.Employee).OfType<string>().Distinct().ToArray() ?? [];
-        var selected = inspection?.People.Where(p => filtered.Contains(p.UnitId)).Select(p => p.Employee).OfType<string>().Distinct().ToArray() ?? [];
         int? canonicalFinal = null,canonicalProgress = null,canonicalNotStarted = null;
-        var canonicalPopulation = inspection?.People.Where(p=>filtered.Contains(p.UnitId)).DistinctBy(p=>p.UserId).ToArray() ?? [];
-        if(populationVerified) await Step("survey.canonicalStates", async () => {
+        var branchUnits = filtered.ToHashSet(StringComparer.Ordinal);
+        var canonicalPopulation = inspection?.People.Where(p=>institutional || p.Within(branchUnits)).ToArray() ?? [];
+        var selected = canonicalPopulation.Select(p => p.Employee).OfType<string>().Distinct().ToArray();
+        if(branch is null && !institutional && inspection is not null) await Step("survey.canonicalStates", async () => {
             var references = new List<DigitalSurveyReference>();
             await using var c = await dbs.Open("CompetenciasDigitales");
             await using var q = new NpgsqlCommand("""
                 SELECT "Employee","Email","CreatedAt","CompletedAt" IS NOT NULL,
-                  "CompletedAt" IS NOT NULL OR EXISTS(SELECT 1 FROM jsonb_each("ProfileJson") p WHERE
+                  "CompletedAt" IS NOT NULL OR "ReopenedAt" IS NOT NULL OR EXISTS(SELECT 1 FROM jsonb_each("ProfileJson") p WHERE
                     CASE WHEN jsonb_typeof(p.value)='array' THEN jsonb_array_length(p.value)>0 ELSE coalesce(btrim(p.value#>>'{}'),'')<>'' END)
-                    OR EXISTS(SELECT 1 FROM jsonb_each("AnswersJson") a WHERE a.value->>'state' IN ('level','na','unused'))
+                    OR EXISTS(SELECT 1 FROM jsonb_each("AnswersJson") a WHERE a.value->>'state' IN ('level','na','unused','outside'))
                 FROM public.cd_surveys WHERE "Employee"=ANY($1)
                 """,c);
             q.Parameters.AddWithValue(selected);
@@ -244,20 +265,48 @@ internal static class DigitalPopulationReadOnly
             var resolved=await DigitalSurveyCorrespondence.Resolve(dbs,canonicalPopulation,references.ToArray(),default);
             var pending=resolved.Pending.Values.ToArray();
             var assigned=references.Where(s=>resolved.Owners.ContainsKey(s.Employee)).ToArray();
-            canonicalFinal=pending.Any(p=>p.Finalized) ? null : assigned.Count(s=>s.Finalized);
-            canonicalProgress=pending.Any(p=>p.InProgress) ? null : assigned.Count(s=>s.Started && !s.Finalized);
-            canonicalNotStarted=pending.Any(p=>p.NotStarted) ? null : canonicalPopulation.Length-assigned.Count(s=>s.Started);
-            Write("survey.canonicalStates","COUNTS",new { population=canonicalPopulation.Length,finalized=canonicalFinal,inProgress=canonicalProgress,notStarted=canonicalNotStarted,
+            canonicalFinal=!populationVerified || pending.Any(p=>p.Finalized) ? null : assigned.Count(s=>s.Finalized);
+            canonicalProgress=!populationVerified || pending.Any(p=>p.InProgress) ? null : assigned.Count(s=>s.Started && !s.Finalized);
+            canonicalNotStarted=!populationVerified || pending.Any(p=>p.NotStarted) ? null : canonicalPopulation.Length-assigned.Count(s=>s.Started);
+            Write("survey.canonicalStates","COUNTS",new { population=populationVerified ? (int?)canonicalPopulation.Length : null,finalized=canonicalFinal,inProgress=canonicalProgress,notStarted=canonicalNotStarted,
+                confirmedCompleted=assigned.Count(s=>s.Finalized), confirmedInProgress=assigned.Count(s=>s.Started && !s.Finalized),
                 finalizedPercentage=canonicalPopulation.Length>0 && canonicalFinal is not null ? canonicalFinal*100d/canonicalPopulation.Length : null,
                 pendingUsers=resolved.Pending.Count,proofSourceAvailable=resolved.ProofAvailable });
             if(pending.Length>0) { failed=true; Write("survey.canonicalStates","INCIDENCE","SURVEY_CORRESPONDENCE_PENDING: población canónica comprobada; sólo los estados afectados siguen pendientes."); }
         });
+        if (branch is not null || institutional)
+        {
+            var phase = institutional ? "survey.institutional" : "survey.branch";
+            await Step(phase, async () => {
+                await using var db = new DigitalDbContext(new DbContextOptionsBuilder<DigitalDbContext>().UseNpgsql(values["ConnectionStrings:CompetenciasDigitales"]).Options);
+                var instrument = new DigitalInstrument(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory,"Contracts","competencias-digitales-v2.json")));
+                var settings = new ConfigurationBuilder().AddInMemoryCollection(values).AddInMemoryCollection(
+                    new Dictionary<string,string?> { ["CompetenciasDigitales:Nexo:ApplicationId"] = id.ToString() }).Build();
+                var nexo = new DigitalNexo(dbs, settings, NullLogger<PostgresNexoProfiles>.Instance, NullLogger<NexoOperations>.Instance);
+                var reports = new DigitalAggregates(db, instrument, nexo, dbs);
+                var report = await reports.Read(scope!, branch?.Id, 2, default, compareCompletions:true);
+                var progress = report.Summary;
+                Write("survey.canonicalStates","COUNTS",new { population=progress.Target, finalized=progress.Completed, inProgress=progress.InProgress,
+                    notStarted=progress.NotStarted, confirmedCompleted=progress.Completed ?? progress.ConfirmedCompleted,
+                    confirmedInProgress=progress.InProgress ?? progress.ConfirmedInProgress, finalizedPercentage=progress.Participation,
+                    pendingUsers=report.Comparison?.PendingUsers, proofSourceAvailable=report.Comparison?.ProofSourceAvailable });
+                if (progress.PopulationProblem is { } problem)
+                {
+                    failed = true;
+                    Write("survey.canonicalStates","INCIDENCE",problem);
+                }
+                var results = (await reports.Read(scope!, branch?.Id, 2, default, finalizedOnly:true)).Summary;
+                Write(phase,"COUNTS",new { branch, progress.Target, progress.Completed, progress.ConfirmedCompleted, progress.InProgress, progress.ConfirmedInProgress,
+                    progress.NotStarted, progress.Participation, progress.PopulationProblem, progress.Knowledge, report.Comparison, historicalCompleted = results.Completed, readOnly = true });
+            });
+            return failed ? 1 : 0;
+        }
         await Step("survey.counts", () => Counts("survey.counts", "CompetenciasDigitales", """
             WITH surveys AS (SELECT "Employee" employee,"CompletedAt" IS NOT NULL final,
                 "ReportJson" IS NOT NULL report,
-                "CompletedAt" IS NOT NULL OR EXISTS(SELECT 1 FROM jsonb_each("ProfileJson") p WHERE
+                "CompletedAt" IS NOT NULL OR "ReopenedAt" IS NOT NULL OR EXISTS(SELECT 1 FROM jsonb_each("ProfileJson") p WHERE
                     CASE WHEN jsonb_typeof(p.value)='array' THEN jsonb_array_length(p.value)>0 ELSE coalesce(btrim(p.value#>>'{}'),'')<>'' END)
-                    OR EXISTS(SELECT 1 FROM jsonb_each("AnswersJson") a WHERE a.value->>'state' IN ('level','na','unused')) started
+                    OR EXISTS(SELECT 1 FROM jsonb_each("AnswersJson") a WHERE a.value->>'state' IN ('level','na','unused','outside')) started
                 FROM public.cd_surveys)
             SELECT jsonb_build_object('stored',count(*),'finalizedStored',count(*) FILTER(WHERE final),
                 'inProgressStored',count(*) FILTER(WHERE NOT final AND started),'unstartedRows',count(*) FILTER(WHERE NOT started),

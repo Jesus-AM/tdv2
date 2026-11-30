@@ -31,13 +31,48 @@ const page = await context.newPage(); page.setDefaultTimeout(15000); page.on('pa
 const control = async name => { const r = await context.request.post(origin + '/__digitalfixture/' + name, { headers: { 'X-Fixture-Key': key } }); assert.equal(r.status(), 200); return r.json(); };
 const survey = async () => { const r = await context.request.get(origin + base + '/api/encuesta'); assert.equal(r.status(), 200); return r.json(); };
 const api = async (method, route, data) => { const csrf = await (await context.request.get(origin + '/session/csrf')).json(); const r = await context.request.fetch(origin + base + route, { method, data, headers: { 'X-CSRF-TOKEN': csrf.token, 'X-TDV2-Context': 'own' } }); assert.equal(r.status(), 200); return r.json(); };
-const check = async (name, work) => { await work(); report.checks.push(name); console.log('POPULATION UI PASS ' + name); };
+const check = async (name, work, progress = false) => {
+    if (process.env.TDV2_DIGITAL_PROGRESS_ONLY === '1' && !progress) return;
+    await work(); report.checks.push(name); console.log('POPULATION UI PASS ' + name);
+};
 const shot = async (name, fullPage = true) => { await page.evaluate(async () => { await document.fonts.ready; }); await page.screenshot({ path: path.join(artifacts, `${mode}-${name}.png`), fullPage }); };
 const save = async () => { const done = page.waitForResponse(r => r.url().endsWith('/api/encuesta/guardar') && r.request().method() === 'POST'); await page.getByRole('button', { name: 'Guardar avance', exact: true }).click(); assert.equal((await done).status(), 200); await expect(page.locator('.cd-save-status')).toHaveText('Avance guardado'); };
 try {
     await page.goto(origin + '/connect?returnUrl=' + encodeURIComponent(base + '/avance-dependencia'));
     // Arranque frío de Vite durante otras pruebas SQL: no es un tiempo de captura/autoguardado.
     await expect(page.locator('.cd-site')).toBeVisible({ timeout: 30000 });
+    await check('tarjetas contra API al cambiar nivel, aplicar una UR y restablecer el padrón de 113', async () => {
+        const checkCards = async (query, expected) => {
+            const response = await context.request.get(origin + base + '/api/avance' + query);
+            assert.equal(response.status(), 200);
+            const { summary: s } = await response.json();
+            assert.deepEqual([s.target, s.completed, s.inProgress, s.notStarted], expected);
+            const decimal = n => n.toLocaleString('es-MX', { maximumFractionDigits: 2 });
+            await expect(page.locator('.cd-kpis').first().locator('strong')).toHaveText([...expected.map(String), decimal(s.participation) + ' %']);
+            const score = page.getByRole('heading', { name: 'Puntaje promedio de conocimientos digitales' }).locator('..');
+            await expect(score.locator('strong')).toHaveText(decimal(s.knowledge.score) + ' / 100');
+            await expect(score.locator('p')).toHaveText('Calculado con ' + s.knowledge.evaluated + ' encuestas finalizadas con puntaje');
+            const cards = page.locator('.cd-kpis').first();
+            const box = await cards.boundingBox();
+            assert((await score.boundingBox()).y >= box.y + box.height - 1);
+            (report.participation ??= []).push({ query, target: s.target, completed: s.completed, inProgress: s.inProgress,
+                notStarted: s.notStarted, participation: s.participation, knowledge: s.knowledge, cards: await cards.locator('strong').allTextContents() });
+        };
+        const global = [113,35,11,67];
+        await checkCards('', global);
+        await expect(page.locator('.cd-kpis').first()).toContainText('30.97 %');
+        const level = page.getByRole('combobox', { name: 'Nivel de UR' });
+        await level.click(); await page.getByRole('option', { name: '3', exact: true }).click();
+        await page.getByRole('button', { name: 'Aplicar filtros' }).click(); await page.waitForURL('**/avance-dependencia?level=3');
+        await checkCards('?level=3', global);
+        await level.click(); await page.getByRole('option', { name: '2', exact: true }).click();
+        await page.getByRole('combobox', { name: 'Unidad responsable', exact: true }).click();
+        await page.getByRole('option').filter({ hasText: 'sintética A' }).first().click();
+        await page.getByRole('button', { name: 'Aplicar filtros' }).click(); await page.waitForURL('**/avance-dependencia?unit=A&level=2');
+        await checkCards('?unit=A&level=2', [10,6,2,2]);
+        await page.getByRole('button', { name: 'Restablecer filtros' }).click(); await page.waitForURL('**/avance-dependencia');
+        await checkCards('', global);
+    }, true);
     await check('población 10 = 6 + 2 + 2; indicadores y tabla, filtros sin nivel 1 ni N', async () => {
         const data = await (await context.request.get(origin + base + '/api/avance?unit=A&level=2')).json();
         assert.equal(data.summary.target, 10); assert.equal(data.summary.completed, 6); assert.equal(data.summary.inProgress, 2); assert.equal(data.summary.notStarted, 2); assert.equal(data.summary.participation, 60);
@@ -54,7 +89,7 @@ try {
             await page.setViewportSize({ width, height: 950 }); await shot(`avance-${width}`);
             assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
         }
-    });
+    }, true);
     await check('colores calculados, dos filas, logotipo blanco, cuenta y foco con cinco y dos módulos', async () => {
         for (const role of ['admin', 'participant']) {
             await control(role); await page.goto(origin + base);
@@ -78,10 +113,14 @@ try {
         }
         await control('admin');
     });
-    await check('fuente no disponible y conjunto sin población no muestran cero ni cien artificial', async () => {
-        await control('population-unavailable'); await page.goto(origin + base + '/avance-dependencia'); await expect(page.getByText('La información de participación no está disponible.', { exact: false })).toBeVisible(); await shot('poblacion-no-disponible');
-        await control('population-available'); await page.goto(origin + base + '/avance-dependencia?unit=B'); await expect(page.getByText('No hay personas que deban responder dentro del conjunto consultado.')).toBeVisible(); await shot('sin-poblacion');
-    });
+    await check('adscripción pendiente conserva el total global y las finalizadas comprobadas de la rama', async () => {
+        await control('population-unavailable'); await page.goto(origin + base + '/avance-dependencia');
+        await expect(page.locator('.cd-kpis').first().locator('strong')).toHaveText(['113','35','11','67','30.97 %']);
+        await page.goto(origin + base + '/avance-dependencia?unit=A');
+        await expect(page.locator('.cd-kpis').first().locator('strong')).toHaveText(['Pendiente','6','2','Pendiente','Pendiente']); await shot('adscripcion-pendiente');
+        await control('population-available'); await page.goto(origin + base + '/avance-dependencia?unit=B'); await expect(page.getByText('No hay personas que deban responder dentro del conjunto consultado.')).toBeVisible();
+        await expect(page.getByText('Sin encuestas con puntaje', { exact: true }).first()).toBeVisible(); await shot('sin-poblacion');
+    }, true);
     await check('Inicial masivo sólo pendientes de categoría, preserva parcial/NA; guardado coordinado y recarga', async () => {
         let s = await survey(); await api('POST', '/api/aviso', { generation: s.generation, version: s.instrument.notice.version }); s = await survey();
         const profile = Object.fromEntries(s.instrument.profile.map(f => [f.id, f.multiple ? [f.options[0]] : f.options[0]]));

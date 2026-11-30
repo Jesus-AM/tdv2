@@ -25,9 +25,10 @@ internal static class DigitalPopulationDiagnosticTests
                 ('A3','A3',3,'A','N','Activo',true),('A4','A4',4,'A3','D','Activo',true),('B','B',2,'ROOT','D','Activo',true);
             CREATE TABLE cd_control("Id" int,"Generation" uuid,"Revision" bigint);
             INSERT INTO cd_control VALUES(1,'11111111-1111-1111-1111-111111111111',0);
-            CREATE TABLE cd_surveys("Employee" text,"UnitId" text,"CompletedAt" timestamptz,"ReportJson" jsonb,"ProfileJson" jsonb,"AnswersJson" jsonb,"Id" uuid DEFAULT gen_random_uuid(),"Revision" integer DEFAULT 1,"Email" text DEFAULT 'legacy@uacj.mx',"CreatedAt" timestamptz DEFAULT now());
-            CREATE TABLE cd_submissions("Generation" uuid,"SurveyId" uuid,"UnitId" text,"Revision" integer,"SnapshotJson" jsonb);
+            CREATE TABLE cd_surveys("Employee" text,"UnitId" text,"CompletedAt" timestamptz,"ReportJson" jsonb,"ProfileJson" jsonb,"AnswersJson" jsonb,"Id" uuid DEFAULT gen_random_uuid(),"Revision" integer DEFAULT 1,"Email" text DEFAULT 'legacy@uacj.mx',"CreatedAt" timestamptz DEFAULT now(),"InstitutionJson" jsonb DEFAULT '{}');
+            CREATE TABLE cd_submissions("Generation" uuid,"SurveyId" uuid,"UnitId" text,"Revision" integer,"SnapshotJson" jsonb,"Id" uuid DEFAULT gen_random_uuid());
             CREATE TABLE cd_reopen_operations("Id" uuid);
+            ALTER TABLE cd_surveys ADD COLUMN "ReopenedAt" timestamptz;
             CREATE TABLE users(id bigint,microsoft_tenant_id uuid,microsoft_id uuid,email text,created_at timestamp DEFAULT '2000-01-01',updated_at timestamp DEFAULT '2000-01-01');
             CREATE TABLE tdv2_identity_links(nexo_user_id bigint,microsoft_tenant_id uuid,microsoft_id uuid,verified_at timestamptz DEFAULT now());
             CREATE TABLE "__CDMigrationsHistory"("MigrationId" text,"ProductVersion" text);
@@ -74,6 +75,12 @@ internal static class DigitalPopulationDiagnosticTests
         JsonNode Data(JsonNode[] rows, string phase) => rows.Single(r => r["phase"]!.ToString() == phase && r["status"]!.ToString() == "COUNTS")["data"]!;
         await Test("Diagnóstico completo: sólo lecturas, catálogo activo, aplicación y conteos 10=6+2+2", async () => {
             var before = await fixture.Scalar("SELECT count(*) FROM cd_surveys"); var result = await Diagnose(); Check(result.Code == 0);
+            var users = Data(result.Rows,"object.nexo_usuarios")["columns"]!;
+            var roles = Data(result.Rows,"object.nexo_usuario_rol")["columns"]!;
+            Check((string?)users["usuario_id"]=="bigint" && (string?)users["usuario_aplicacion_id"]=="bigint"
+                && (string?)roles["usuario_aplicacion_id"]=="bigint" && (string?)roles["rol_clave"]=="character varying(100)"
+                && (string?)users["ID_UR"]=="character varying(32)" && (string?)users["CVE_UR"]=="character varying(32)"
+                && (string?)users["num_empleado"]=="text" && (string?)users["origen_ur"]=="text");
             var counts = Data(result.Rows, "survey.counts");
             Check(counts["stored"]!.GetValue<int>() == 9 && counts["level2Population"]!.GetValue<int>() == 10 && counts["level2Finalized"]!.GetValue<int>() == 6
                 && counts["level2InProgress"]!.GetValue<int>() == 2 && counts["level2NotStarted"]!.GetValue<int>() == 2 && counts["populationVerified"]!.GetValue<bool>());
@@ -90,6 +97,39 @@ internal static class DigitalPopulationDiagnosticTests
             Check((await aggregate.Read(Scope("responsable_ur","0003"),null,null,default)).Summary.Target==10);
             try { await aggregate.Read(Scope("responsable_ur"),"B",null,default); Check(false); } catch (DomainProblem p) { Check(p.Status==403); }
         });
+        await Test("Padrón institucional 113: 35 finalizadas, 11 en curso, 67 sin iniciar; contraste de 36 entregas y puntajes congelados", async () => {
+            await fixture.Sql("""
+                INSERT INTO fixture_users SELECT i,i,'root-'||i||'@uacj.mx','Sintético','individual',lpad(i::text,4,'0'),
+                    CASE WHEN i<>11 THEN 'ROOT' END,CASE WHEN i=11 THEN 'multiple' ELSE 'adscripcion' END FROM generate_series(11,113) i;
+                INSERT INTO fixture_roles SELECT usuario_aplicacion_id,email,1,'participante','Participante' FROM fixture_users WHERE usuario_id>=11;
+                """);
+            await fixture.Sql("""
+                INSERT INTO cd_surveys("Employee","UnitId","CompletedAt","ReportJson","ProfileJson","AnswersJson")
+                    SELECT lpad(i::text,4,'0'),'ROOT',CASE WHEN i<=39 OR i=114 THEN now() END,
+                        CASE WHEN i=11 THEN $1::jsonb - 'knowledge' WHEN i=12 THEN jsonb_set($1::jsonb,'{knowledge,score}','100')
+                            WHEN i<=39 OR i=114 THEN $1::jsonb END,'{"puesto":"Dirección"}','{}'
+                    FROM generate_series(11,114) i WHERE i<=48 OR i=114;
+                """,report);
+            try {
+                var global = (await aggregate.Read(Scope(),null,5,default)).Summary;
+                Check(global is {Target:113, Completed:35, InProgress:11, NotStarted:67, Knowledge:{Evaluated:34, Historical:1}});
+                Check(Math.Round(global.Participation!.Value,2)==30.97 && global.Knowledge!.Score==100d/34);
+                using var output = new StringWriter();
+                Check(await DigitalPopulationReadOnly.Run(config,output,institutional:true)==0);
+                var rows = output.ToString().Split('\n',StringSplitOptions.RemoveEmptyEntries).Select(l=>JsonNode.Parse(l)!).ToArray();
+                var counts = Data(rows,"survey.institutional");
+                Check((int?)counts["Target"]==113 && (double?)counts["Participation"]==global.Participation);
+                var comparison = counts["Comparison"]!;
+                Check((int?)comparison["StoredInScope"]==36 && (int?)comparison["Both"]==35 && (int?)comparison["StoredWithoutMatchingEmployee"]==1);
+                await File.WriteAllTextAsync(Path.Combine(fixture.Artifacts,"institutional-113.jsonl"),output.ToString());
+                await fixture.Sql("UPDATE fixture_users SET num_empleado='0011' WHERE usuario_id=113");
+                var partial = await aggregate.Read(Scope(),null,2,default,compareCompletions:true);
+                Check(partial.Summary is {Target:113,Completed:null,ConfirmedCompleted:34,InProgress:11,NotStarted:null,Participation:null});
+                Check(partial.Comparison is {StoredInScope:36,Both:34,StoredWithUnconfirmedOwner:1,StoredWithoutMatchingEmployee:1});
+            } finally {
+                await fixture.Sql("DELETE FROM fixture_users WHERE usuario_id>=11; DELETE FROM fixture_roles WHERE usuario_aplicacion_id>=11; DELETE FROM cd_surveys WHERE \"Employee\">='0011'");
+            }
+        });
         await Test("Una adscripción incompleta se identifica y no oculta las encuestas almacenadas", async () => {
             await fixture.Sql("UPDATE fixture_users SET \"ID_UR\"=NULL,origen_ur='multiple' WHERE usuario_id=10");
             try {
@@ -98,8 +138,9 @@ internal static class DigitalPopulationDiagnosticTests
                 Check(issues["unit_missing"]!.GetValue<int>()==1 && issues["origin_multiple"]!.GetValue<int>()==1);
                 Check(Data(result.Rows,"survey.counts")["finalizedStored"]!.GetValue<int>()==6);
                 var s = (await aggregate.Read(Scope(),null,null,default)).Summary;
-                Check(s.Target is null && s.Completed is null && s.PopulationProblem=="integrity");
-                Check(s.Registered is { Stored:9,Completed:6,InProgress:2,WithoutCapture:1 } && s.Participation is null);
+                Check(s is {Target:10, Completed:6, InProgress:2, NotStarted:2, Participation:60});
+                var a = (await aggregate.Read(Scope(),"A",2,default)).Summary;
+                Check(a.Target is null && a.PopulationProblem=="integrity" && a.ConfirmedCompleted==6 && a.Participation is null);
                 await File.WriteAllTextAsync(Path.Combine(fixture.Artifacts,"diagnostic-incidence.jsonl"),result.Text);
             } finally { await fixture.Sql("UPDATE fixture_users SET \"ID_UR\"='A4',origen_ur='adscripcion' WHERE usuario_id=10"); }
         });
@@ -131,6 +172,13 @@ internal static class DigitalPopulationDiagnosticTests
             await using var c = new NpgsqlConnection(DigitalPopulationReadOnly.ReadOnlyConnection(fixture.Admin)); await c.OpenAsync();
             try { await using var q = new NpgsqlCommand("UPDATE fixture_app SET nombre=nombre",c); await q.ExecuteNonQueryAsync(); Check(false); }
             catch(PostgresException e) { Check(e.SqlState=="25006"); }
+            try {
+                await using var q = new NpgsqlCommand("SELECT array_agg(\"ID_UR\") <@ $1 FROM fixture_users",c);
+                q.Parameters.AddWithValue(NpgsqlTypes.NpgsqlDbType.Array | NpgsqlTypes.NpgsqlDbType.Text,new[]{"synthetic"});
+                await q.ExecuteScalarAsync(); Check(false);
+            } catch(PostgresException e) {
+                Check(e.SqlState=="42883" && e.Position>0 && DigitalPopulationReadOnly.SafeError(e).Contains("character varying[] <@ text[]"));
+            }
             var sanitized = DigitalPopulationReadOnly.SafeError(new PostgresException("SECRET persona@uacj.mx", "ERROR", "ERROR", "42501"));
             Check(sanitized.Contains("42501") && !sanitized.Contains("SECRET") && !sanitized.Contains('@'));
         });
@@ -245,6 +293,101 @@ internal static class DigitalPopulationDiagnosticTests
                 try { s=(await aggregate.Read(Scope(),null,null,default)).Summary; Check(s.Target==10 && s.Completed is null); }
                 finally { await fixture.Sql("GRANT SELECT ON tdv2_identity_links TO population_reader"); }
             } finally { await fixture.Sql("UPDATE fixture_users SET num_empleado='0010' WHERE usuario_id=10; UPDATE cd_surveys SET \"Email\"='legacy@uacj.mx' WHERE \"Employee\"='0001'"); }
+        });
+        var branch = new DigitalPopulationReadOnly.Branch("9474","23000",2027);
+        Unit[] exercise = [new("9474","23000","A",2,null,2027,"0001"), new("9475","23100","Área A",3,"9474",2027),
+            new("9500","24000","B",2,null,2027,"0004"), new("9501","23100","Área B",3,"9500",2027)];
+        DigitalScope BranchScope(string role = "administrador", string employee = "0001") => new(
+            new(new("diagnostic@example.invalid","Prueba",employee,null),[new(1,role,role)],[]), new(exercise));
+        await fixture.Sql("""
+            TRUNCATE cd_submissions,fixture_users,fixture_roles;
+            DELETE FROM cd_surveys WHERE "Employee" NOT IN ('0001','0007','0008');
+            INSERT INTO unidades_responsables_poa(id_ur,cve_ur,nivel_ur,id_ur_pertenece,tipo_ur,estatus_ur,presente,ejercicio)
+              VALUES('9474','23000',2,null,'D','Activo',true,2027),('9475','23100',3,'9474','D','Activo',true,2027),
+                    ('9500','24000',2,null,'D','Activo',true,2027),('9501','23100',3,'9500','D','Activo',true,2027);
+            INSERT INTO fixture_users SELECT i,i,'p-'||i||'@uacj.mx','Sintético','individual',lpad(i::text,4,'0'),'9475','adscripcion' FROM unnest(ARRAY[1,7,8,4]) i;
+            INSERT INTO fixture_roles SELECT usuario_aplicacion_id,email,1,'participante','Participante' FROM fixture_users;
+            INSERT INTO fixture_roles SELECT * FROM fixture_roles WHERE usuario_aplicacion_id=7;
+            UPDATE cd_surveys SET "UnitId"='9475' WHERE "CompletedAt" IS NULL;
+            """);
+        DigitalUnitOption[] saved = [new("old3","23100",null,3,"old2",true),new("old2","23000",null,2,null,true)];
+        await fixture.Sql("""UPDATE cd_surveys SET "UnitId"='old3',"InstitutionJson"=$1::jsonb WHERE "Employee"='0001'""",
+            JsonSerializer.Serialize(new { unit=saved[0],level2=saved[1],level3=saved[0],ancestors=saved },DigitalInstrument.Json));
+        Task<object?> Fingerprint() => fixture.Scalar("""
+            SELECT md5((SELECT jsonb_agg(to_jsonb(s) ORDER BY "Id")::text FROM cd_surveys s)
+                || coalesce((SELECT jsonb_agg(to_jsonb(h) ORDER BY "Id")::text FROM cd_submissions h),''))
+            """);
+        await Test("Ejercicio 2027 · 23000/9474: cuatro personas, 1 finalizada anterior, 2 en curso, 1 sin iniciar, 25 %", async () => {
+            var before = await Fingerprint();
+            var progress = await aggregate.Read(BranchScope(),branch.Id,null,default);
+            Check(progress.Summary is {Target:4, Completed:1, InProgress:2, NotStarted:1, Participation:25});
+            Check(progress.Units.Single().Summary == progress.Summary);
+            var historic = await aggregate.Read(BranchScope(),branch.Id,null,default,finalizedOnly:true);
+            Check(historic.Summary.Completed==1 && historic.CompetenceLevels.Sum()==1);
+            await File.WriteAllTextAsync(Path.Combine(fixture.Artifacts,"branch-progress.json"),JsonSerializer.Serialize(progress,DigitalInstrument.Json));
+            await File.WriteAllTextAsync(Path.Combine(fixture.Artifacts,"branch-results.json"),JsonSerializer.Serialize(historic,DigitalInstrument.Json));
+            Check(Convert.ToInt32(await fixture.Scalar("""SELECT count(*) FROM cd_surveys WHERE "CompletedAt" IS NOT NULL AND "UnitId" IN ('9474','9475')"""))==0);
+            using var output = new StringWriter();
+            Check(await DigitalPopulationReadOnly.Run(config,output,branch:branch)==0);
+            var rows = output.ToString().Split('\n',StringSplitOptions.RemoveEmptyEntries).Select(l=>JsonNode.Parse(l)!).ToArray();
+            var counts = Data(rows,"survey.branch");
+            Check(counts["Target"]!.GetValue<int>()==4 && counts["Participation"]!.GetValue<double>()==25 && counts["historicalCompleted"]!.GetValue<int>()==1);
+            Check(Data(rows,"survey.canonicalStates")["finalizedPercentage"]!.GetValue<double>()==25);
+            await File.WriteAllTextAsync(Path.Combine(fixture.Artifacts,"branch-23000.jsonl"),output.ToString());
+            Check(Equals(before,await Fingerprint()));
+        });
+        await Test("Incidencia localizada en B y adscripción sin rama: porcentajes por rama y entregas comprobadas", async () => {
+            await fixture.Sql("INSERT INTO fixture_users VALUES(50,0,'bad@uacj.mx','Sintético','individual','0050','9501','adscripcion'); INSERT INTO fixture_roles VALUES(50,'bad@uacj.mx',1,'participante','Participante')");
+            try {
+                var all = await aggregate.Read(BranchScope(),null,null,default);
+                Check(all.Summary.Target is null && all.Summary.ConfirmedCompleted==1 && all.Summary.Participation is null);
+                Check(all.Units.Single(u=>u.Id==branch.Id).Summary.Participation==25 && all.Units.Single(u=>u.Id=="9500").Summary.Target is null);
+                await fixture.Sql("""UPDATE fixture_users SET "ID_UR"=NULL,origen_ur='multiple' WHERE usuario_aplicacion_id=50""");
+                var partial = (await aggregate.Read(BranchScope(),branch.Id,null,default)).Summary;
+                Check(partial.Target is null && partial.Participation is null && partial.ConfirmedCompleted==1 && partial.ConfirmedInProgress==2);
+                await File.WriteAllTextAsync(Path.Combine(fixture.Artifacts,"branch-pending.json"),JsonSerializer.Serialize(
+                    await aggregate.Read(BranchScope(),branch.Id,null,default),DigitalInstrument.Json));
+            } finally { await fixture.Sql("DELETE FROM fixture_roles WHERE usuario_aplicacion_id=50; DELETE FROM fixture_users WHERE usuario_aplicacion_id=50"); }
+        });
+        await Test("Un canónico con dos adscripciones de A cuenta una sola vez en A; su dependencia queda pendiente", async () => {
+            await fixture.Sql("""INSERT INTO fixture_users SELECT 101,usuario_id,email,nombre,tipo_cuenta,num_empleado,'9474',origen_ur FROM fixture_users WHERE usuario_id=1; INSERT INTO fixture_roles VALUES(101,'p-1@uacj.mx',1,'participante','Participante')""");
+            try {
+                var parent = (await aggregate.Read(BranchScope(),branch.Id,null,default)).Summary;
+                var child = (await aggregate.Read(BranchScope(),"9475",3,default)).Summary;
+                Check(parent is {Target:4, Completed:1, Participation:25} && child.Target is null && child.Participation is null);
+            } finally { await fixture.Sql("DELETE FROM fixture_roles WHERE usuario_aplicacion_id=101; DELETE FROM fixture_users WHERE usuario_aplicacion_id=101"); }
+        });
+        await Test("Dependencia retirada conserva sólo el superior histórico comprobado; la clave repetida de otra rama no lo recibe", async () => {
+            var remaining = exercise.Where(u => u.Id!="9475").ToArray();
+            var scope = new DigitalScope(BranchScope().Profile,new(remaining));
+            var parent = await aggregate.Read(scope,branch.Id,null,default,finalizedOnly:true);
+            var foreign = await aggregate.Read(scope,"9501",3,default,finalizedOnly:true);
+            Check(parent.Summary.Completed==1 && parent.Units.Single().DirectCompleted==0 && foreign.Summary.Completed==0);
+        });
+        await Test("Traslado A a B: participación vigente en B, histórico en A, responsable ajeno y última revisión archivada", async () => {
+            await fixture.Sql("""UPDATE fixture_users SET "ID_UR"='9501' WHERE usuario_id=1""");
+            var before = await Fingerprint();
+            var other = BranchScope("responsable_ur","0004");
+            var a = (await aggregate.Read(BranchScope(),branch.Id,null,default)).Summary;
+            var b = (await aggregate.Read(other,"9500",null,default)).Summary;
+            Check(a is {Target:3,Completed:0,Participation:0} && b is {Target:1,Completed:1,Participation:100,Maturity:null,Knowledge:{Evaluated:1,Score:0}});
+            Check((await aggregate.Read(other,null,null,default,finalizedOnly:true)).Summary.Completed==0);
+            Check((await aggregate.Read(BranchScope(),branch.Id,null,default,finalizedOnly:true)).Summary.Completed==1);
+            foreach (var historical in new[]{true,false})
+                try { await aggregate.Read(other,branch.Id,null,default,finalizedOnly:historical); Check(false); } catch(DomainProblem p) { Check(p.Status==403); }
+            Check(Equals(before,await Fingerprint()));
+            await fixture.Sql("""
+                INSERT INTO cd_submissions SELECT (SELECT "Generation" FROM cd_control),"Id","UnitId",2,to_jsonb(s) FROM cd_surveys s WHERE "Employee"='0001';
+                INSERT INTO cd_submissions SELECT (SELECT "Generation" FROM cd_control),"Id",'9501',1,to_jsonb(s)||'{"UnitId":"9501","InstitutionJson":{}}'::jsonb FROM cd_surveys s WHERE "Employee"='0001';
+                """);
+            Check((await aggregate.Read(BranchScope(),null,null,default,finalizedOnly:true)).Summary.Completed==1);
+            await fixture.Sql("""UPDATE cd_surveys SET "CompletedAt"=NULL,"ReportJson"=NULL WHERE "Employee"='0001'""");
+            before = await Fingerprint();
+            Check((await aggregate.Read(other,null,null,default)).Summary is {Completed:0,InProgress:1,Participation:0});
+            Check((await aggregate.Read(other,null,null,default,finalizedOnly:true)).Summary.Completed==0);
+            var latest = await aggregate.Read(BranchScope(),branch.Id,null,default,finalizedOnly:true);
+            Check(latest.Summary.Completed==1 && latest.CompetenceLevels.Sum()==1);
+            Check(Equals(before,await Fingerprint()));
         });
         await File.WriteAllTextAsync(Path.Combine(fixture.Artifacts,"population-diagnosis-tests.json"),JsonSerializer.Serialize(new { syntheticSources=true, isolatedPostgreSql=true, migrationsExecuted=false, failures, results },new JsonSerializerOptions{WriteIndented=true}));
         Console.WriteLine($"Diagnóstico: {results.Count-failures} correctas; {failures} fallidas. Sin migraciones.");
