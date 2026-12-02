@@ -2,6 +2,8 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { chromium, expect } from '@playwright/test';
+import { verifyAdministration } from './mide-admin-guardados.mjs';
+import { captureAdministration } from './mide-admin-capturas.mjs';
 
 const origin = process.env.TDV2_BROWSER_ORIGIN;
 if (!origin?.startsWith('https://127.0.0.1:') || !process.env.TDV2_BROWSER_KEY) throw Error('Se requiere el host sintético aislado.');
@@ -51,6 +53,8 @@ try {
         });
     };
     const top = () => page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+    if (process.env.TDV2_MIDE_CAPTURE_TABS === '1') await captureAdministration(page, join(imageDir, 'pestanas'));
+    await verifyAdministration(page, origin);
     await expect(menu.locator('button:disabled')).toHaveCount(9);
     await expect(menu.locator('[aria-current=page]')).toHaveText('Administración');
     await expect(page.locator('header').getByRole('button', { name: 'Glosario' })).toBeEnabled();
@@ -118,15 +122,15 @@ try {
     const original = await dialog.getByLabel('Estado del indicador').inputValue(),
         next = original === 'Ratificado' ? 'En validación' : 'Ratificado';
     await dialog.getByLabel('Estado del indicador').selectOption(next);
-    await dialog.getByLabel('Acción', { exact: true }).fill('Acción que se descarta');
+    await dialog.getByLabel('Acción', { exact: true }).fill('Acción agregada al indicador');
     await dialog.getByRole('button', { name: 'Agregar acción', exact: true }).click();
-    await expect(dialog.getByRole('row').filter({ hasText: 'Acción que se descarta' })).toBeVisible();
+    await expect(dialog.getByRole('row').filter({ hasText: 'Acción agregada al indicador' })).toBeVisible();
     await dialog.getByRole('button', { name: 'Cancelar' }).click();
     await expect(review).toBeFocused();
     await page.reload();
     await review.click();
     await expect(dialog.getByLabel('Estado del indicador')).toHaveValue(original);
-    await expect(dialog.getByRole('row').filter({ hasText: 'Acción que se descarta' })).toHaveCount(0);
+    await expect(dialog.getByRole('row').filter({ hasText: 'Acción agregada al indicador' })).toHaveCount(1);
     await dialog.getByLabel('Estado del indicador').selectOption(next);
     await dialog.getByRole('button', { name: 'Guardar', exact: true }).click();
     await expect(dialog).toHaveCount(0);
@@ -137,7 +141,9 @@ try {
     await shot('ficha-administrador');
     await page.keyboard.press('Escape');
     await tab.getByRole('button', { name: 'Respaldo y bitácora' }).click();
-    await expect(page.locator('ol li').first()).toContainText('I1 (' + original + ' → ' + next + ')');
+    await expect(page.getByRole('table', { name: 'Bitácora de cambios' }).locator('tbody tr').first()).toContainText(
+        'I1 (' + original + ' → ' + next + ')',
+    );
     const term = 'MIDE-E2E',
         oldDefinition = 'Definición inicial del ensayo.',
         newDefinition = 'Definición actualizada del ensayo.';
@@ -152,12 +158,17 @@ try {
     };
     const saved = () => expect(page.getByRole('status').filter({ hasText: 'Guardado' })).toBeVisible();
     await tab.getByRole('button', { name: 'Glosario', exact: true }).click();
+    await page.getByLabel('Nuevo término', { exact: true }).fill(term);
+    await page.getByLabel('Nueva definición').fill(oldDefinition);
+    await page.getByLabel('Grupo del nuevo término').fill('Pruebas');
     await page.getByRole('button', { name: 'Agregar', exact: true }).click();
-    const created = page.locator('tbody tr').last();
-    const id = (await created.getByLabel(/^Término ·/).getAttribute('aria-label')).split(' · ')[1];
-    await created.getByLabel(/^Término ·/).fill(term);
-    await created.getByLabel(/^Definición ·/).fill(oldDefinition);
-    await created.getByLabel(/^Grupo ·/).fill('Pruebas');
+    const field = page.getByRole('textbox', { name: /^Término ·/ }).last();
+    const id = (await field.getAttribute('aria-label')).split(' · ')[1];
+    await expect(field).toHaveValue(term);
+    const edited = page.getByRole('textbox', { name: 'Definición · G1', exact: true });
+    await edited.fill('Universidad sintética: edición en lote');
+    await page.getByRole('textbox', { name: 'Definición · G2', exact: true }).fill('Dirección sintética: edición en lote');
+
     await page.getByRole('button', { name: 'Guardar glosario' }).click();
     await saved();
     await menu.getByRole('link', { name: 'Glosario', exact: true }).click();
@@ -165,6 +176,10 @@ try {
     await findTerm(page, oldDefinition);
 
     await adminGlossary();
+    await expect(edited).toHaveValue('Universidad sintética: edición en lote');
+    await expect(page.getByRole('textbox', { name: 'Definición · G2', exact: true })).toHaveValue(
+        'Dirección sintética: edición en lote',
+    );
     await page.getByRole('searchbox', { name: 'Buscar en Glosario' }).fill(term);
     await page.getByLabel('Definición · ' + id, { exact: true }).fill(newDefinition);
     await page.getByRole('button', { name: 'Guardar glosario' }).click();
@@ -242,6 +257,18 @@ try {
     await tabs(supervisor, true);
     await supervisor
         .getByRole('navigation', { name: 'Pestañas de Administración' })
+        .getByRole('button', { name: /^Lineamientos/ })
+        .click();
+    await supervisor
+        .locator('[data-record="1.1.1"]')
+        .getByRole('button', { name: /^Indicador .*IP1\.1\.1$/ })
+        .click();
+    await detail.locator('summary').filter({ hasText: 'Evaluación anual' }).click();
+    await expect(detail.getByText('Revisión anual de ensayo', { exact: true })).toBeVisible();
+    await expect(detail.locator('input,textarea,select')).toHaveCount(0);
+    await supervisor.keyboard.press('Escape');
+    await supervisor
+        .getByRole('navigation', { name: 'Pestañas de Administración' })
         .getByRole('button', { name: 'Glosario', exact: true })
         .click();
     await supervisor.getByRole('searchbox', { name: 'Buscar en Glosario' }).fill(term);
@@ -284,7 +311,7 @@ try {
     await page.getByRole('button', { name: 'Guardar glosario' }).click();
     await saved();
     await tab.getByRole('button', { name: 'Respaldo y bitácora' }).click();
-    await expect(page.locator('ol li').first()).toContainText('Baja · Glosario · ' + id + ' · ' + term);
+    await expect(page.getByRole('table', { name: 'Bitácora de cambios' }).locator('tbody tr').first()).toContainText(term);
     await help.click();
     await detail.getByRole('searchbox').fill(term);
     await expect(detail.getByText('Ningún término coincide.')).toBeVisible();

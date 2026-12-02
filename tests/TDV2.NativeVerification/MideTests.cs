@@ -95,7 +95,7 @@ internal sealed partial class DigitalTests
         Check(!(bool)supervisor["canEdit"]! && nav.Select(m=>(string)m!["key"]!).SequenceEqual(["matriz","glosario","administracion"]));
         Check((string)nav[0]!["viewKey"]! == "mir" && (string)nav[0]!["path"]! == "/mide/matriz" && !(bool)nav[0]!["enabled"]!);
         var unchanged = await View();
-        foreach (var operation in new[]{"review","save","create","delete","bulk","reset","resetTable","catalog","restore"})
+        foreach (var operation in new[]{"evaluation","review","save","create","delete","bulk","reset","resetTable","catalog","restore"})
             await Status(client.PostAsJsonAsync(api,new { version=2, operation, table="indicadoresPlan", id="I1" }),403);
         await Status(client.GetAsync(api+"/respaldo"),403);
         Check(JsonNode.DeepEquals(unchanged,await View()), "La escritura del Supervisor cambió datos o bitácora");
@@ -185,6 +185,33 @@ internal sealed partial class DigitalTests
         await Status(client.PostAsJsonAsync(api,new { version, operation="restore", backup=new { format="mide-2026-v1", rows=backup } }),200);
         Check(JsonNode.DeepEquals((await View())["rows"], backup), "Restauración completa");
         version++;
+        // Preserve older JSON editions and reject partial administrative changes in PostgreSQL.
+        var legacy = backup.DeepClone();
+        foreach (var key in new[]{"pilares","metas","lineamientos","instrumentos"})
+            foreach (var row in legacy[key]!.AsArray()) row!.AsObject().Remove("assigned");
+        foreach (var key in new[] { "indicadoresPlan", "indicadoresPolitica" })
+            foreach (var row in legacy[key]!.AsArray()) row!.AsObject().Remove("evaluation");
+        await Status(client.PostAsJsonAsync(api,new {version, operation="restore", backup=new {format="mide-2026-v1",rows=legacy}}),200);
+        version++;
+        var legacyView=await View();
+        Check((string)legacyView["rows"]!["pilares"]![0]!["assigned"]! == "STE", "Coordinación del pilar original");
+        Check((string)legacyView["rows"]!["indicadoresPlan"]![0]!["evaluation"]! == "", "Evaluación ausente en un respaldo anterior");
+        var eje=backup["ejes"]![0]!.DeepClone(); eje["name"]="Eje temporal";
+        var invalidLine=backup["lineas"]![0]!.DeepClone(); invalidLine["lines"]="fuera-del-catalogo";
+        await Status(client.PostAsJsonAsync(api,new {version, operation="pide", axes=new[]{eje}, updated=new[]{invalidLine}}),422);
+        var goal=backup["metas"]![0]!.DeepClone(); goal["id"]="M999";
+        var indicator=backup["indicadoresPlan"]![0]!.DeepClone(); indicator["id"]="I999";indicator["parent"]="M999";
+        var action=backup["accionesPlan"]![0]!.DeepClone();action["id"]="A999.1";action["parent"]="I999";action["unit"]="incorrecto";
+        await Status(client.PostAsJsonAsync(api,new {version,operation="createPlanAction",table="accionesPlan",id="A999.1",row=action,newGoal=goal,newIndicator=indicator}),422);
+        await Status(client.PostAsJsonAsync(api, new { version, operation = "evaluation", table = "indicadoresPlan", id = "I1",
+            document = new { scores = new { per = 5, coh = 0, efc = 0, efi = 0, imp = 0, sos = 0 }, note = "" } }), 422);
+        var afterInvalid=await View();Check(JsonNode.DeepEquals(legacyView,afterInvalid),"Una operación inválida dejó cambios");
+        action["unit"]="%";
+        await Status(client.PostAsJsonAsync(api,new {version,operation="createPlanAction",table="accionesPlan",id="A999.1",row=action,newGoal=goal,newIndicator=indicator}),200);version++;
+        foreach (var pair in new[]{("metas","M999"),("indicadoresPlan","I999"),("accionesPlan","A999.1")})
+            Check((await View())["rows"]![pair.Item1]!.AsArray().Any(r=>(string)r!["id"]! == pair.Item2));
+        await Status(client.PostAsJsonAsync(api,new {version,operation="settings",table="pide",document=new {ejes=backup["ejes"],glosario=backup["glosario"]}}),422);
+        await Status(client.PostAsJsonAsync(api,new {version,operation="restore",backup=new {format="mide-2026-v1",rows=backup}}),200);version++;
         var parallel = await Task.WhenAll(new[] { "I2","I3" }.Select(id=>client.PostAsJsonAsync(api,
             new { version, operation="bulk", table="indicadoresPlan", id })));
         Check(parallel.Select(r=>(int)r.StatusCode).Order().SequenceEqual([200,409]));
@@ -244,7 +271,11 @@ internal sealed partial class DigitalTests
             """);
         mideFixturePublication = publication;
         if (Environment.GetEnvironmentVariable("TDV2_TEST_MIDE_BROWSER")=="1")
+        {
+            // Compare the two instruments at the same initial edition, after verifying the persisted scenarios above.
+            await Sql(data, """UPDATE mide_edicion SET "Catalog"=NULL WHERE "Id"=1; DELETE FROM mide_bitacora""");
             await Browser(config, "tests/browser/mide-native.mjs");
+        }
         mideFixturePublication = null;
         app.Clock.FixedUtc = DateTimeOffset.FromUnixTimeMilliseconds((long)session["expires_at"]!);
         await Status(client.GetAsync("/mide/administracion"),401);

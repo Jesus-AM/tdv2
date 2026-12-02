@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import axios from 'axios';
-import { Alert, Button, Snackbar } from '@mui/material';
+import { Alert, Portal, Snackbar } from '@mui/material';
 import InlineCatalog, { inlineCatalogs } from './InlineCatalog';
 import CatalogEditor from './CatalogEditor';
 import Review from './Review';
-import { groups, sources, type Change, type Schema, type View } from './catalog';
+import BackupPanel from './BackupPanel';
+import { SectionTotals } from './Summary';
+import { groups, type Change, type Schema, type View } from './catalog';
 
 export default function Administration({ schema, initial, canEdit }: { schema: Schema; initial: View; canEdit: boolean }) {
     const [view, setView] = useState(initial);
@@ -18,9 +20,14 @@ export default function Administration({ schema, initial, canEdit }: { schema: S
         setError('');
         setNotice('');
     }
+    const [dirtyGoals, setDirtyGoals] = useState(false);
     function select(key: string) {
+        if (key !== tab && dirtyGoals && !window.confirm('Tienes cambios sin guardar en Metas del Plan. ¿Descartarlos?'))
+            return false;
         setTab(key);
+        setActionQuery('');
         clear();
+        return true;
     }
     async function commit(input: Change) {
         if (busy || !canEdit) return false;
@@ -76,7 +83,13 @@ export default function Administration({ schema, initial, canEdit }: { schema: S
             setError('El archivo no contiene JSON válido.');
         }
     }
-    const catalogs = sources[tab] || [tab];
+    const [actionQuery, setActionQuery] = useState('');
+    const group = groups.find((g) => g.tabs.some(([key]) => key === tab))!;
+    function showActions(query: string) {
+        if (!select('accionesPlan')) return;
+        setActionQuery(query);
+        document.getElementById('mide-main')?.scrollIntoView();
+    }
     return (
         <div className="mide-admin">
             <nav aria-label="Pestañas de Administración" className="mide-tabs">
@@ -108,20 +121,28 @@ export default function Administration({ schema, initial, canEdit }: { schema: S
                     </div>
                 ))}
             </nav>
-            <div className="mide-content">
-                <Snackbar
-                    open={!!notice}
-                    autoHideDuration={5000}
-                    onClose={() => setNotice('')}
-                    anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-                >
-                    <Alert severity="success" role="status">
-                        {notice}
-                    </Alert>
-                </Snackbar>
+            <fieldset className="mide-content" disabled={busy}>
+                <Portal>
+                    <Snackbar
+                        open={!!notice}
+                        autoHideDuration={5000}
+                        onClose={() => setNotice('')}
+                        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+                    >
+                        <Alert severity="success" role="status">
+                            {notice}
+                        </Alert>
+                    </Snackbar>
+                </Portal>
                 {error && <Alert severity="error">{error}</Alert>}
+                {(group.name === 'Política' || group.name.startsWith('Plan')) && (
+                    <p className="admin-totals">
+                        <SectionTotals rows={view.rows} policy={group.name === 'Política'} />
+                    </p>
+                )}
                 {tab === 'ratificacion' ? (
                     <Review
+                        modified={view.modified}
                         schema={schema}
                         canEdit={canEdit}
                         rows={view.rows}
@@ -131,73 +152,36 @@ export default function Administration({ schema, initial, canEdit }: { schema: S
                         clear={clear}
                     />
                 ) : tab === 'respaldo' ? (
-                    <section>
-                        <h2>Respaldo y bitácora</h2>
-                        {canEdit && (
-                            <>
-                                <p>El respaldo incluye los catálogos, la configuración y los estados de ratificación guardados.</p>
-                                <div className="mide-filters">
-                                    <Button variant="outlined" onClick={download}>
-                                        Descargar respaldo
-                                    </Button>
-                                    <Button component="label" variant="outlined" disabled={busy}>
-                                        Restaurar respaldo
-                                        <input
-                                            type="file"
-                                            hidden
-                                            accept=".json,application/json"
-                                            onChange={(e) => {
-                                                void restore(e.target.files?.[0]);
-                                                e.target.value = '';
-                                            }}
-                                        />
-                                    </Button>
-                                </div>
-                            </>
-                        )}
-                        <h3>Bitácora de cambios</h3>
-                        {!view.events.length && <p>Aún no hay cambios registrados.</p>}
-                        <ol className="mide-list">
-                            {view.events.map((e) => (
-                                <li key={e.version}>
-                                    <div>
-                                        <small>
-                                            {new Date(e.at).toLocaleString('es-MX')} · {e.actor}
-                                        </small>
-                                        <strong>{e.detail}</strong>
-                                    </div>
-                                </li>
-                            ))}
-                        </ol>
-                    </section>
+                    <BackupPanel view={view} canEdit={canEdit} busy={busy} download={download} restore={restore} />
+                ) : inlineCatalogs.includes(tab) ? (
+                    <InlineCatalog
+                        key={tab}
+                        name={tab}
+                        schema={schema}
+                        rows={view.rows}
+                        modified={view.modified}
+                        canEdit={canEdit}
+                        busy={busy}
+                        commit={commit}
+                        onDirtyGoals={setDirtyGoals}
+                        showActions={showActions}
+                    />
                 ) : (
-                    catalogs.map((name) =>
-                        inlineCatalogs.includes(name) ? (
-                            <InlineCatalog
-                                key={name}
-                                name={name}
-                                schema={schema}
-                                rows={view.rows}
-                                canEdit={canEdit}
-                                busy={busy}
-                                commit={commit}
-                            />
-                        ) : (
-                            <CatalogEditor
-                                key={name}
-                                name={name}
-                                schema={schema}
-                                rows={view.rows}
-                                canEdit={canEdit}
-                                busy={busy}
-                                error={error}
-                                clear={clear}
-                                commit={commit}
-                            />
-                        ),
-                    )
+                    <CatalogEditor
+                        key={tab}
+                        name={tab}
+                        schema={schema}
+                        rows={view.rows}
+                        modified={view.modified}
+                        initialQuery={actionQuery}
+                        canEdit={canEdit}
+                        busy={busy}
+                        error={error}
+                        clear={clear}
+                        commit={commit}
+                    />
                 )}
-            </div>
+            </fieldset>
         </div>
     );
 }

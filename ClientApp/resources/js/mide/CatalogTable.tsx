@@ -1,132 +1,312 @@
-import type { Row, Rows, Table } from './catalog';
+import type { ReactNode } from 'react';
+import type { Row, Rows, Schema, Commit } from './catalog';
+import { Responsible, Tag, RecordStatus } from './AdminFields';
 
-const columns: Record<string, string[]> = {
-    pilares: ['id', 'name', 'description', 'objective', 'areas'],
-    lineamientos: ['id', 'pillar', 'name', 'indicators', 'actions'],
-    indicadoresPolitica: ['id', 'parent', 'name', 'areas', 'actions', 'targets', 'state'],
-    indicadoresPlan: ['parent', 'id', 'name', 'areas', 'dimension', 'objectives', 'actions', 'state'],
-    accionesPolitica: ['id', 'origin', 'name', 'areas', 'parentWeight', 'lines', 'unitDirection', 'state'],
-    accionesPlan: ['id', 'origin', 'name', 'areas', 'parentWeight', 'lines', 'unitDirection', 'state'],
-    metas: ['id', 'order', 'name', 'phase', 'archived'],
-    instrumentos: ['id', 'name', 'owner', 'state', 'fields', 'linked'],
-    glosario: ['name', 'definition', 'group'],
-    priorizacion: ['name', 'question', 'weight'],
-};
-const titles: Record<string, string> = {
-    id: 'Clave',
-    actions: 'Acciones',
-    indicators: 'Indicador',
-    targets: 'Meta por año',
-    parentWeight: 'Indicador · peso',
-    unitDirection: 'Unidad · sentido',
-    fields: 'Campos',
-    linked: 'Indicadores ligados',
-};
 export const years = ['2026', '2027', '2028', '2029', '2030', 'F4'];
 export function targets(row: Row) {
     return years
         .filter((y) => row['y' + y] !== '' && row['y' + y] !== undefined)
-        .map((y) => y + ': ' + row['y' + y] + ' ' + (row.unit || '%'))
+        .map((y) => (y === 'F4' ? 'Fase 4' : y) + ': ' + row['y' + y] + ' ' + (row.unit || '%'))
         .join(' · ');
-}
-function value(name: string, key: string, r: Row, rows: Rows) {
-    switch (key) {
-        case 'targets':
-            return targets(r);
-        case 'parentWeight':
-            return r.parent + ' · ' + r.weight + ' %';
-        case 'unitDirection':
-            return [r.unit, r.direction].filter(Boolean).join(' · ');
-        case 'fields':
-            return (JSON.parse(r.sections) as { campos: unknown[] }[]).reduce((n, s) => n + s.campos.length, 0);
-        case 'linked':
-            return [...rows.accionesPlan, ...rows.accionesPolitica].filter((a) => a.instrument === r.id).length;
-        case 'indicators':
-            return rows.indicadoresPolitica
-                .filter((i) => i.parent === r.id)
-                .map((i) => i.id)
-                .join(', ');
-        case 'actions': {
-            if (name === 'lineamientos')
-                return [...rows.accionesPlan, ...rows.accionesPolitica]
-                    .filter((a) => a.lines.split(',').includes(r.id) && a.archived === 'Activo')
-                    .map((a) => a.id)
-                    .join(', ');
-            return rows[name === 'indicadoresPlan' ? 'accionesPlan' : 'accionesPolitica'].filter(
-                (a) => a.parent === r.id && a.archived === 'Activo',
-            ).length;
-        }
-        default:
-            return r[key];
-    }
 }
 type Props = {
     name: string;
-    table: Table;
+    schema: Schema;
+    modified: Record<string, string[]>;
     rows: Rows;
     items: Row[];
     canEdit: boolean;
     busy: boolean;
-    edit: (r: Row) => void;
+    commit: Commit;
+    edit: (r: Row, design?: boolean) => void;
     archive: (r: Row) => void;
-    weights?: (r: Row) => void;
+    weights: (table: string, r: Row) => void;
+    related: (table: string, r: Row) => void;
 };
-export default function CatalogTable({ name, table, rows, items, canEdit, busy, edit, archive, weights }: Props) {
-    const fields = columns[name] || ['id', ...table.fields.map((f) => f.key)];
-    const groups = new Map<string, Row[]>();
-    for (const r of items) {
-        let heading = '';
-        if (name === 'indicadoresPolitica') {
-            const p = rows.pilares.find((p) => p.id === rows.lineamientos.find((l) => l.id === r.parent)?.pillar);
-            if (p) heading = p.id + ' · ' + p.name;
-        }
-        if (name === 'metas' || name === 'indicadoresPlan') {
-            const f = rows.fases.find((f) => f.id === (r.phase || rows.metas.find((m) => m.id === r.parent)?.phase));
-            if (f) heading = 'Fase ' + f.id + ' · ' + f.name;
-        }
-        const group = groups.get(heading) || [];
-        group.push(r);
-        groups.set(heading, group);
-    }
+export default function CatalogTable(p: Props) {
+    const { name, rows, items, canEdit, busy, schema, modified } = p,
+        action = name.startsWith('acciones'),
+        policy = name.endsWith('Politica'),
+        suffix = policy ? 'Politica' : 'Plan',
+        indicatorTable = 'indicadores' + suffix;
+    const owner = (r: Row) => <Responsible {...p} table={name} row={r} />,
+        status = (r: Row) => <Tag>{RecordStatus(r, schema[name].originalIds, modified[name])}</Tag>,
+        edit = (r: Row) => <button onClick={() => p.edit(r)}>{canEdit ? 'Editar' : 'Consultar'}</button>;
+    const weights = (r: Row, table: string, label = 'Pesos') => <button onClick={() => p.weights(table, r)}>{label}</button>;
+    const archive = (r: Row) =>
+        canEdit && (
+            <button disabled={busy} onClick={() => p.archive(r)}>
+                {r.archived === 'Activo' ? 'Dar de baja' : 'Reactivar'}
+            </button>
+        );
+    const table = (headers: string[], list: Row[], cells: (r: Row, i: number) => ReactNode, id: string) => (
+        <div className="mide-table-scroll" role="region" tabIndex={0} aria-label={id}>
+            <table className={'admin-table-' + name}>
+                <thead>
+                    <tr>
+                        {headers.map((h, i) => (
+                            <th key={i} scope="col">
+                                {h}
+                            </th>
+                        ))}
+                    </tr>
+                </thead>
+                <tbody>
+                    {list.map((r, i) => (
+                        <tr key={r.id} data-record={r.id} className={r.archived === 'Archivado' ? 'admin-archived' : ''}>
+                            {cells(r, i)}
+                        </tr>
+                    ))}
+                    {!list.length && (
+                        <tr>
+                            <td colSpan={headers.length}>Sin registros.</td>
+                        </tr>
+                    )}
+                </tbody>
+            </table>
+        </div>
+    );
+    if (name === 'instrumentos')
+        return table(
+            ['Clave', 'Herramienta', 'Responsable', 'Estado', 'Campos', 'Indicadores ligados', ''],
+            items,
+            (r) => (
+                <>
+                    <td>{r.id}</td>
+                    <td>
+                        {r.name}
+                        <small>{r.dimension}</small>
+                    </td>
+                    <td>{owner(r)}</td>
+                    <td>
+                        <Tag>{r.state}</Tag>
+                    </td>
+                    <td className="admin-num">
+                        {(JSON.parse(r.sections) as { campos: unknown[] }[]).reduce((n, s) => n + s.campos.length, 0)}
+                    </td>
+                    <td className="admin-num">
+                        {[...rows.accionesPlan, ...rows.accionesPolitica].filter((a) => a.instrument === r.id).length}
+                    </td>
+                    <td>{edit(r)}</td>
+                </>
+            ),
+            name,
+        );
+    if (name === 'lineamientos')
+        return table(
+            ['Ref.', 'Pilar', 'Lineamiento · Indicador', 'Acciones', 'Responsable', 'Estado', ''],
+            items,
+            (r) => {
+                const ind = rows.indicadoresPolitica.find((i) => i.parent === r.id && i.archived === 'Activo'),
+                    linked = (list: Row[], t: string) =>
+                        list.map((a) => (
+                            <button key={a.id} className="admin-chip" title={a.name} onClick={() => p.related(t, a)}>
+                                {a.id}
+                            </button>
+                        )),
+                    pa = rows.accionesPolitica.filter(
+                        (a) => a.parent === ind?.id && a.archived === 'Activo' && a.state !== 'En validación',
+                    ),
+                    pl = rows.accionesPlan.filter(
+                        (a) => a.lines.split(',').includes(r.id) && a.archived === 'Activo' && a.state !== 'En validación',
+                    );
+                return (
+                    <>
+                        <td>{r.id}</td>
+                        <td>{r.pillar}</td>
+                        <td>
+                            <b>{r.name}</b>
+                            <small>{r.action}</small>
+                            {ind && (
+                                <button className="admin-link" onClick={() => p.related('indicadoresPolitica', ind)}>
+                                    Indicador {rows.indicadoresPolitica.indexOf(ind) + 1} · {ind.id}
+                                </button>
+                            )}
+                        </td>
+                        <td>
+                            {pa.length ? linked(pa, 'accionesPolitica') : 'Sin acciones'}
+                            {pl.length > 0 && (
+                                <>
+                                    <small>Lo impulsan desde el Plan:</small>
+                                    {linked(pl, 'accionesPlan')}
+                                </>
+                            )}
+                        </td>
+                        <td>{owner(r)}</td>
+                        <td>{status(r)}</td>
+                        <td>{edit(r)}</td>
+                    </>
+                );
+            },
+            name,
+        );
+    if (action)
+        return table(
+            ['Clave', 'Origen', 'Acción', 'Responsable', 'Indicador · peso', 'Lineamientos', 'Unidad · sentido', 'Estado', ''],
+            items,
+            (r) => {
+                const ind = rows[indicatorTable].find((i) => i.id === r.parent);
+                return (
+                    <>
+                        <td>{r.id}</td>
+                        <td>
+                            <Tag>{policy ? 'Política' : 'PITD'}</Tag>
+                        </td>
+                        <td>
+                            {r.name}
+                            <small>{r.owner}</small>
+                        </td>
+                        <td>{owner(r)}</td>
+                        <td>
+                            {ind && (
+                                <>
+                                    <button className="admin-link" onClick={() => p.related(indicatorTable, ind)}>
+                                        {ind.id}
+                                    </button>{' '}
+                                    · <b>{r.weight} %</b> {weights(ind, indicatorTable)}
+                                    {r.shared && <small>vía {r.shared}</small>}
+                                </>
+                            )}
+                        </td>
+                        <td>
+                            {r.lines
+                                .split(',')
+                                .filter(Boolean)
+                                .map((l) => (
+                                    <span className="admin-chip" key={l}>
+                                        {l}
+                                    </span>
+                                ))}
+                        </td>
+                        <td>
+                            {r.unit}
+                            <small>{r.direction}</small>
+                        </td>
+                        <td>
+                            {status(r)} <Tag>{r.state}</Tag>
+                        </td>
+                        <td>
+                            <div className="mide-row-actions">
+                                {edit(r)} {archive(r)}
+                            </div>
+                        </td>
+                    </>
+                );
+            },
+            name,
+        );
+    const groups = policy ? rows.pilares : rows.fases,
+        parents = policy ? rows.lineamientos : rows.metas;
     return (
         <>
-            {[...groups].map(([title, group]) => (
-                <div key={title}>
-                    {title && <h3>{title}</h3>}
-                    <div className="mide-table-scroll" role="region" tabIndex={0} aria-label={title || table.title}>
-                        <table>
-                            <thead>
-                                <tr>
-                                    {fields.map((k) => (
-                                        <th key={k}>{titles[k] || table.fields.find((f) => f.key === k)?.label || k}</th>
-                                    ))}
-                                    <th aria-label="Operaciones"></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {group.map((r) => (
-                                    <tr key={r.id}>
-                                        {fields.map((k) => (
-                                            <td key={k}>{value(name, k, r, rows) ?? '—'}</td>
-                                        ))}
+            {groups.map((g) => {
+                const list = items.filter((r) => parents.find((l) => l.id === r.parent)?.[policy ? 'pillar' : 'phase'] === g.id);
+                if (!list.length && policy) return null;
+                const active = list.filter((r) => r.archived === 'Activo'),
+                    acts = (r: Row) =>
+                        rows['acciones' + suffix].filter(
+                            (a) => a.parent === r.id && (!policy || (a.archived === 'Activo' && a.state !== 'En validación')),
+                        );
+                return (
+                    <section className="mide-panel admin-block" key={g.id}>
+                        <h2>
+                            {policy
+                                ? g.id === 'T'
+                                    ? 'Gestión de la Política'
+                                    : g.id + ' · ' + g.name
+                                : 'Fase ' + g.id + ' · ' + g.name}{' '}
+                            {policy && (
+                                <small>
+                                    · {active.length} indicadores · {active.reduce((n, r) => n + acts(r).length, 0)} acciones
+                                </small>
+                            )}
+                        </h2>
+                        {table(
+                            policy
+                                ? [
+                                      'Núm.',
+                                      'Clave',
+                                      'Lineamiento',
+                                      'Indicador',
+                                      'Responsables',
+                                      'Acciones',
+                                      'Meta por año',
+                                      'Estatus',
+                                      '',
+                                  ]
+                                : ['Meta', 'Clave', 'Indicador', 'Responsable', 'Dimensión', 'Objetivos', 'Acciones', 'Estado', ''],
+                            list,
+                            (r) => {
+                                const parent = parents.find((x) => x.id === r.parent)!;
+                                return policy ? (
+                                    <>
+                                        <td>
+                                            <b>
+                                                {r.archived === 'Activo'
+                                                    ? 'Ind. ' + (rows[name].filter((i) => i.archived === 'Activo').indexOf(r) + 1)
+                                                    : '—'}
+                                            </b>
+                                        </td>
+                                        <td>{r.id}</td>
+                                        <td>
+                                            <b>{r.parent}</b> {parent.name}
+                                        </td>
+                                        <td>
+                                            {r.name
+                                                .replace(/^Cumplimiento del lineamiento [\d.]+:\s*/, '')
+                                                .replace(/^Cumplimiento de la gestión de la Política:\s*/, 'Gestión: ')}
+                                        </td>
+                                        <td>{owner(r)}</td>
+                                        <td>{acts(r).length}</td>
+                                        <td>{targets(r) || '—'}</td>
+                                        <td>
+                                            <Tag>{r.state}</Tag>
+                                        </td>
                                         <td>
                                             <div className="mide-row-actions">
-                                                <button onClick={() => edit(r)}>{canEdit ? 'Editar' : 'Consultar'}</button>
-                                                {weights && <button onClick={() => weights(r)}>Pesos y acciones</button>}
-                                                {canEdit && r.archived && (
-                                                    <button disabled={busy} onClick={() => archive(r)}>
-                                                        {r.archived === 'Activo' ? 'Dar de baja' : 'Reactivar'}
-                                                    </button>
-                                                )}
+                                                {weights(r, name, canEdit ? 'Editar · pesos y acciones' : 'Pesos y acciones')}
+                                                <button onClick={() => p.edit(r, true)}>Diseño</button>
+                                                {archive(r)}
                                             </div>
                                         </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            ))}
+                                    </>
+                                ) : (
+                                    <>
+                                        <td>
+                                            <b>{r.parent}</b>
+                                            <small>{parent.name}</small>
+                                        </td>
+                                        <td>{r.id}</td>
+                                        <td>{r.name}</td>
+                                        <td>{owner(r)}</td>
+                                        <td>{r.dimension}</td>
+                                        <td>
+                                            {r.objectives
+                                                .split(',')
+                                                .filter(Boolean)
+                                                .map((k) => (
+                                                    <span className="admin-chip" key={k}>
+                                                        {k}
+                                                    </span>
+                                                ))}
+                                        </td>
+                                        <td>{acts(r).length}</td>
+                                        <td>{status(r)}</td>
+                                        <td>
+                                            <div className="mide-row-actions">
+                                                {edit(r)}
+                                                {weights(r, name)}
+                                                {archive(r)}
+                                            </div>
+                                        </td>
+                                    </>
+                                );
+                            },
+                            g.name,
+                        )}
+                    </section>
+                );
+            })}
         </>
     );
 }

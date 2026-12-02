@@ -1,299 +1,406 @@
-import { useState } from 'react';
-import { matches, type Commit, type Field, type Row, type Rows, type Schema } from './catalog';
+import { useEffect, useState } from 'react';
+import { Responsible, RecordStatus, Tag } from './AdminFields';
+import { useCatalogDraft, Field, type CatalogProps } from './useCatalogDraft';
+import { matches, type Row } from './catalog';
+import { ConfigurationPanel, AccountabilityPanel } from './InstitutionalCatalogs';
 
-const saveLabels: Record<string, string> = {
-    pilares: 'Guardar pilares',
-    metas: 'Guardar cambios',
-    unidades: 'Guardar unidades',
-    ejes: 'Guardar ejes',
-    lineas: 'Guardar PIDE',
-    dgesui: 'Guardar textos',
-    glosario: 'Guardar glosario',
-    fases: 'Guardar fases',
-    tablero: 'Guardar tablero',
-    textos: 'Guardar textos',
-    umbrales: 'Guardar umbrales',
-    marcos: 'Guardar catálogo',
-    priorizacion: 'Guardar pesos',
-};
-const reset = ['pilares', 'metas', 'unidades', 'lineas', 'dgesui', 'glosario', 'fases', 'tablero', 'textos', 'priorizacion'];
-export const inlineCatalogs = Object.keys(saveLabels);
-function InlineField({ field, row, rows, edit }: { field: Field; row: Row; rows: Rows; edit?: (v: string) => void }) {
-    const value = row[field.key] || '',
-        label = field.label + ' · ' + row.id;
-    if (!edit || field.readOnly) return <span className="mide-field-value">{value || '—'}</span>;
-    const choices = field.ref
-        ? rows[field.ref].map((r) => [r.id, r.id + ' · ' + (r.name || r.text || '')])
-        : field.choices?.map((v) => [v, v]);
-    if (choices)
-        return (
-            <select
-                aria-label={label}
-                multiple={field.kind === 'multi'}
-                value={field.kind === 'multi' ? value.split(',') : value}
-                onChange={(e) =>
-                    edit(field.kind === 'multi' ? [...e.target.selectedOptions].map((o) => o.value).join(',') : e.target.value)
-                }
-            >
-                {!field.required && field.kind !== 'multi' && <option value="">Sin asignar</option>}
-                {choices.map(([v, t]) => (
-                    <option key={v} value={v}>
-                        {t}
-                    </option>
-                ))}
-            </select>
-        );
-    if (field.kind === 'number')
-        return (
-            <input
-                aria-label={label}
-                type="number"
-                min={field.min}
-                max={field.max}
-                step={field.step || 'any'}
-                value={value}
-                onChange={(e) => edit(e.target.value)}
-            />
-        );
-    if (field.kind === 'memo' || field.kind === 'object')
-        return (
-            <textarea
-                aria-label={label}
-                rows={field.kind === 'object' ? 6 : 2}
-                value={value}
-                maxLength={field.maxLength}
-                onChange={(e) => edit(e.target.value)}
-            />
-        );
-    return <input aria-label={label} value={value} maxLength={field.maxLength} onChange={(e) => edit(e.target.value)} />;
+export const inlineCatalogs = ['pilares', 'metas', 'glosario', 'priorizacion', 'rendicion', 'configuracion'];
+export default function InlineCatalog(props: CatalogProps) {
+    switch (props.name) {
+        case 'configuracion':
+            return <ConfigurationPanel {...props} />;
+        case 'rendicion':
+            return <AccountabilityPanel {...props} />;
+        case 'glosario':
+            return <GlossaryEditor {...props} />;
+        case 'priorizacion':
+            return <Priority {...props} />;
+        case 'pilares':
+            return <Pillars {...props} />;
+        default:
+            return <Goals {...props} />;
+    }
 }
-export default function InlineCatalog({
-    name,
-    rows,
-    schema,
-    canEdit,
-    busy,
-    commit,
-}: {
-    name: string;
-    rows: Rows;
-    schema: Schema;
-    canEdit: boolean;
-    busy: boolean;
-    commit: Commit;
-}) {
-    const table = schema[name],
-        original = rows[name];
-    const [query, setQuery] = useState(''),
-        [updated, setUpdated] = useState<Record<string, Row>>({}),
-        [removed, setRemoved] = useState<string[]>([]);
-    const dirty = Object.keys(updated).length > 0 || removed.length > 0;
-    const live = [
-        ...original.map((r) => updated[r.id] || r),
-        ...Object.values(updated).filter((r) => !original.some((o) => o.id === r.id)),
-    ].filter((r) => !removed.includes(r.id));
-    const list = live.filter((r) => matches(r, query));
-    if (name === 'tablero') list.sort((a, b) => Number(a.order) - Number(b.order));
-    const [newKey, setNewKey] = useState('');
-    function change(row: Row, key: string, value: string) {
-        setUpdated((old) => ({
-            ...old,
-            [row.id]: { ...(old[row.id] || row), [key]: value },
-        }));
+function GlossaryEditor({ name, rows, commit, canEdit, busy, modified, schema }: CatalogProps) {
+    const d = useCatalogDraft(name, rows, commit),
+        [q, setQ] = useState(''),
+        empty = { name: '', definition: '', group: '' },
+        [entry, setEntry] = useState(empty);
+    const groups = [...new Set(d.list.map((r) => r.group).filter(Boolean))],
+        edit = canEdit ? d.set : undefined;
+    const filtered = d.list.filter((r) => matches(r, q) || rows.glosario.some((o) => o.id === r.id && matches(o, q)));
+    function add() {
+        if (!entry.name.trim() || !entry.definition.trim()) return;
+        const id = 'G' + (1 + Math.max(0, ...d.all.map((r) => Number(r.id.slice(1)) || 0)));
+        d.set(id, { name: entry.name.trim(), definition: entry.definition.trim(), group: entry.group.trim() || 'Otros términos' });
+        setEntry(empty);
     }
-    function discard() {
-        setUpdated({});
-        setRemoved([]);
-    }
-    async function save() {
-        if (
-            await commit({
-                operation: 'catalog',
-                table: name,
-                updated: Object.values(updated),
-                removed,
-            })
-        )
-            discard();
-    }
-    function add(phase = '') {
-        const prefix = name === 'metas' ? 'M' : 'G';
-        const id =
-            name === 'unidades'
-                ? newKey.trim()
-                : prefix + (Math.max(0, ...[...original, ...live].map((r) => Number(r.id.slice(1)) || 0)) + 1);
-        if (!id || [...original, ...live].some((r) => r.id === id)) return;
-        const row: Row = { id };
-        for (const f of table.fields)
-            row[f.key] = f.required
-                ? f.choices?.[0] || (f.ref ? rows[f.ref][0]?.id : '') || (f.kind === 'number' ? String(f.min ?? 0) : '')
-                : '';
-        if (name === 'metas')
-            Object.assign(row, {
-                phase,
-                order: String(Math.max(0, ...live.filter((m) => m.phase === phase).map((m) => Number(m.order))) + 1),
-                archived: 'Activo',
-            });
-        setQuery('');
-        setNewKey('');
-        setUpdated((old) => ({ ...old, [id]: row }));
-    }
-    function remove(id: string) {
-        if (original.some((r) => r.id === id)) setRemoved((v) => [...v, id]);
-        setUpdated((old) => {
-            const next = { ...old };
-            delete next[id];
-            return next;
-        });
-    }
-    const field = (r: Row, f: Field) => (
-        <InlineField field={f} row={r} rows={rows} edit={canEdit ? (v) => change(r, f.key, v) : undefined} />
-    );
-    const groups =
-        name === 'metas'
-            ? rows.fases.map((f) => ({
-                  id: f.id,
-                  title: 'Fase ' + f.id + ' · ' + f.name,
-                  items: list.filter((r) => r.phase === f.id).sort((a, b) => Number(a.order) - Number(b.order)),
-              }))
-            : [{ id: '', title: '', items: list }];
-    function move(r: Row, other: Row) {
-        const sorted = live.filter((x) => name !== 'metas' || x.phase === r.phase).sort((a, b) => Number(a.order) - Number(b.order));
-        const from = sorted.findIndex((x) => x.id === r.id),
-            to = sorted.findIndex((x) => x.id === other.id);
-        sorted.splice(to, 0, ...sorted.splice(from, 1));
-        setUpdated((old) => ({
-            ...old,
-            ...Object.fromEntries(sorted.map((x, i) => [x.id, { ...x, order: String(i + 1) }])),
-        }));
-    }
+    const changed =
+        modified.glosario?.length ||
+        rows.glosario.length !== schema.glosario.originalIds.length ||
+        rows.glosario.some((r) => !schema.glosario.originalIds.includes(r.id));
     return (
-        <section className="mide-panel mide-inline">
-            <h2>{table.title}</h2>
+        <div>
+            <p className="mide-note">
+                El glosario se muestra en el botón «Glosario» de cada pantalla y en la Guía de uso.
+                {canEdit && ' Edita los términos, agrega nuevos o quita los que no se usen, y pulsa «Guardar glosario».'}
+            </p>
             <div className="mide-filters">
                 <input
                     type="search"
-                    aria-label={'Buscar en ' + table.title}
-                    placeholder={'Buscar en ' + table.title}
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Buscar término"
+                    aria-label="Buscar en Glosario"
+                    value={q}
+                    onChange={(e) => setQ(e.target.value)}
                 />
-                {canEdit && (
-                    <>
-                        <button className="mide-primary" disabled={!dirty || busy} onClick={() => void save()}>
-                            {saveLabels[name]}
-                        </button>
-                        {dirty && (
-                            <button disabled={busy} onClick={discard}>
-                                Descartar cambios
-                            </button>
-                        )}
-                        {reset.includes(name) && (
-                            <button
-                                disabled={busy}
-                                onClick={async () => {
-                                    if (
-                                        window.confirm('¿Restablecer ' + table.title + ' a sus valores originales?') &&
-                                        (await commit({ operation: 'resetTable', table: name }))
-                                    )
-                                        discard();
-                                }}
-                            >
-                                {name === 'priorizacion' ? 'Pesos iguales' : 'Restablecer originales'}
-                            </button>
-                        )}
-                    </>
-                )}
+                <small>
+                    {d.list.length} términos · {groups.length} grupos
+                </small>
             </div>
-            <fieldset disabled={busy} className="mide-inline-rows">
-                {groups.map((group) => (
-                    <div key={group.id}>
-                        {group.title && (
-                            <h3>
-                                {group.title} · {group.items.length} metas
-                            </h3>
+            {canEdit && (
+                <div className="admin-tools">
+                    <button className="mide-primary" disabled={busy || !d.dirty} onClick={() => void d.save()}>
+                        Guardar glosario
+                    </button>
+                    {!!changed && (
+                        <button onClick={() => void d.reset()} disabled={busy}>
+                            Restablecer original
+                        </button>
+                    )}
+                    {d.dirty && <Tag>Cambios sin guardar</Tag>}
+                </div>
+            )}
+            <datalist id="admin-gl-groups">
+                {groups.map((g) => (
+                    <option key={g}>{g}</option>
+                ))}
+            </datalist>
+            <div className="mide-table-scroll">
+                <table className="admin-gl-table" aria-label="Glosario administrativo">
+                    <colgroup>
+                        <col style={{ width: 190 }} />
+                        <col />
+                        <col style={{ width: 170 }} />
+                        {canEdit && <col style={{ width: 75 }} />}
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            <th>Sigla o término</th>
+                            <th>Definición</th>
+                            <th>Grupo</th>
+                            {canEdit && <th aria-label="Operaciones" />}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {filtered.map((r) => (
+                            <tr key={r.id}>
+                                <td>
+                                    <Field row={r} field="name" label="Término" maxLength={80} edit={edit} />
+                                </td>
+                                <td>
+                                    <Field row={r} field="definition" label="Definición" lines={2} maxLength={800} edit={edit} />
+                                </td>
+                                <td>
+                                    <Field row={r} field="group" label="Grupo" maxLength={60} list="admin-gl-groups" edit={edit} />
+                                </td>
+                                {canEdit && (
+                                    <td>
+                                        <button className="admin-danger" disabled={busy} onClick={() => d.remove(r.id)}>
+                                            Quitar
+                                        </button>
+                                    </td>
+                                )}
+                            </tr>
+                        ))}
+                        {canEdit && (
+                            <tr className="admin-new-row">
+                                <td>
+                                    <input
+                                        aria-label="Nuevo término"
+                                        placeholder="Nuevo término"
+                                        maxLength={80}
+                                        value={entry.name}
+                                        onChange={(e) => setEntry({ ...entry, name: e.target.value })}
+                                    />
+                                </td>
+                                <td>
+                                    <textarea
+                                        aria-label="Nueva definición"
+                                        placeholder="Definición"
+                                        rows={2}
+                                        maxLength={800}
+                                        value={entry.definition}
+                                        onChange={(e) => setEntry({ ...entry, definition: e.target.value })}
+                                    />
+                                </td>
+                                <td>
+                                    <input
+                                        aria-label="Grupo del nuevo término"
+                                        placeholder="Grupo"
+                                        list="admin-gl-groups"
+                                        maxLength={60}
+                                        value={entry.group}
+                                        onChange={(e) => setEntry({ ...entry, group: e.target.value })}
+                                    />
+                                </td>
+                                <td>
+                                    <button disabled={busy || !entry.name.trim() || !entry.definition.trim()} onClick={add}>
+                                        Agregar
+                                    </button>
+                                </td>
+                            </tr>
                         )}
-                        {name === 'pilares' ? (
-                            <div className="mide-pillar-grid">
-                                {group.items.map((r) => (
-                                    <section className="mide-pillar" key={r.id}>
-                                        <h3>{r.id}</h3>
-                                        {table.fields.map((f) => (
-                                            <label key={f.key}>
-                                                {f.label}
-                                                {field(r, f)}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    );
+}
+function Priority({ name, rows, commit, canEdit, busy }: CatalogProps) {
+    const d = useCatalogDraft(name, rows, commit);
+    return (
+        <div>
+            <p className="mide-note">
+                El PITD evalúa cada iniciativa con ocho criterios en escala de 1 a 5. La puntuación ponderada es orientativa y la
+                aprueba el Comité Ejecutivo. Ajusta aquí el peso relativo de cada criterio (1 = peso normal).
+            </p>
+            <section className="mide-panel">
+                <div className="mide-table-scroll">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Criterio</th>
+                                <th>Pregunta de evaluación</th>
+                                <th className="admin-num">Peso</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {d.list.map((r) => (
+                                <tr key={r.id}>
+                                    <td>
+                                        <b>{r.name}</b>
+                                    </td>
+                                    <td>{r.question}</td>
+                                    <td className="admin-num">
+                                        <Field
+                                            row={r}
+                                            field="weight"
+                                            label="Peso"
+                                            type="number"
+                                            min={0.5}
+                                            max={5}
+                                            step={0.5}
+                                            edit={canEdit ? d.set : undefined}
+                                        />
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+                {canEdit && (
+                    <div className="admin-tools below">
+                        <button className="mide-primary" disabled={busy || !d.dirty} onClick={() => void d.save()}>
+                            Guardar pesos
+                        </button>
+                        <button disabled={busy} onClick={() => void d.reset()}>
+                            Pesos iguales
+                        </button>
+                    </div>
+                )}
+            </section>
+        </div>
+    );
+}
+function Pillars(p: CatalogProps) {
+    const d = useCatalogDraft(p.name, p.rows, p.commit),
+        edit = p.canEdit ? d.set : undefined;
+    const options = p.schema.pilares.fields.find((f) => f.key === 'areas')!.choices!;
+    return (
+        <div>
+            <p className="mide-note">Edita el nombre, la descripción y la vinculación con objetivos de cada pilar.</p>
+            <div className="admin-two">
+                {d.list.map((r) => (
+                    <section className="mide-panel" key={r.id}>
+                        <div className="admin-wh">
+                            <b className="admin-key-tag">{r.id}</b>
+                            {p.modified.pilares.includes(r.id) && <Tag>Modificado</Tag>}
+                            <small>
+                                Coordina <Responsible {...p} table="pilares" row={p.rows.pilares.find((o) => o.id === r.id)!} />
+                            </small>
+                        </div>
+                        {(
+                            [
+                                ['name', 'Nombre', 0],
+                                ['description', 'Descripción', 3],
+                                ['objective', 'Vinculación con objetivos', 0],
+                            ] as const
+                        ).map(([k, label, lines]) => (
+                            <label className="admin-field" key={k}>
+                                {label}
+                                <Field row={r} field={k} label={label} lines={lines} edit={edit} />
+                            </label>
+                        ))}
+                        {r.id !== 'T' && (
+                            <div className="admin-field">
+                                Áreas corresponsables
+                                <div className="admin-checks">
+                                    {['SID', 'STE', 'SOR', 'SDS', 'DGTI']
+                                        .filter((a) => options.includes(a) && (p.canEdit || r.areas.split(',').includes(a)))
+                                        .map((a) => (
+                                            <label key={a}>
+                                                {p.canEdit && (
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={r.areas.split(',').includes(a)}
+                                                        onChange={(e) =>
+                                                            d.set(r.id, {
+                                                                areas: options
+                                                                    .filter((x) =>
+                                                                        x === a ? e.target.checked : r.areas.split(',').includes(x),
+                                                                    )
+                                                                    .join(','),
+                                                            })
+                                                        }
+                                                    />
+                                                )}{' '}
+                                                {a}
                                             </label>
                                         ))}
-                                    </section>
-                                ))}
-                            </div>
-                        ) : (
-                            <div className="mide-table-scroll" role="region" tabIndex={0} aria-label={group.title || table.title}>
-                                <table>
-                                    <thead>
-                                        <tr>
-                                            {!['glosario', 'priorizacion'].includes(name) && <th>Clave</th>}
-                                            {table.fields.map((f) => (
-                                                <th key={f.key}>{f.label}</th>
-                                            ))}
-                                            {canEdit && (table.remove || name === 'metas' || name === 'tablero') && (
-                                                <th aria-label="Operaciones"></th>
-                                            )}
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {group.items.map((r, i) => (
-                                            <tr key={r.id}>
-                                                {!['glosario', 'priorizacion'].includes(name) && <th scope="row">{r.id}</th>}
-                                                {table.fields.map((f) => (
-                                                    <td key={f.key}>{field(r, f)}</td>
-                                                ))}
-                                                {canEdit && (table.remove || name === 'metas' || name === 'tablero') && (
-                                                    <td>
-                                                        <div className="mide-row-actions">
-                                                            {table.remove && <button onClick={() => remove(r.id)}>Quitar</button>}
-                                                            {(name === 'metas' || name === 'tablero') && (
-                                                                <>
-                                                                    {[-1, 1].map((dir) => (
-                                                                        <button
-                                                                            key={dir}
-                                                                            disabled={!!query || !group.items[i + dir]}
-                                                                            onClick={() => move(r, group.items[i + dir])}
-                                                                        >
-                                                                            {dir < 0 ? 'Subir' : 'Bajar'}
-                                                                        </button>
-                                                                    ))}
-                                                                </>
-                                                            )}
-                                                        </div>
-                                                    </td>
-                                                )}
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
+                                </div>
                             </div>
                         )}
-                        {canEdit && table.create && (
-                            <div className="mide-filters">
-                                {name === 'unidades' && (
-                                    <input
-                                        aria-label="Clave de la unidad nueva"
-                                        value={newKey}
-                                        onChange={(e) => setNewKey(e.target.value)}
-                                    />
-                                )}
-                                <button
-                                    disabled={name === 'unidades' && (!newKey.trim() || live.some((r) => r.id === newKey.trim()))}
-                                    onClick={() => add(group.id)}
-                                >
-                                    {name === 'metas' ? 'Agregar meta a la fase ' + group.id : 'Agregar'}
-                                </button>
-                            </div>
-                        )}
-                    </div>
+                    </section>
                 ))}
-            </fieldset>
-        </section>
+            </div>
+            {p.canEdit && (
+                <div className="admin-tools below">
+                    <button className="mide-primary" disabled={p.busy || !d.dirty} onClick={() => void d.save()}>
+                        Guardar pilares
+                    </button>
+                    <button disabled={p.busy} onClick={() => void d.reset()}>
+                        Restablecer pilares originales
+                    </button>
+                </div>
+            )}
+        </div>
+    );
+}
+function Goals(p: CatalogProps) {
+    const d = useCatalogDraft(p.name, p.rows, p.commit),
+        rows = p.rows;
+    useEffect(() => {
+        p.onDirtyGoals(d.dirty);
+        return () => p.onDirtyGoals(false);
+    }, [d.dirty, p.onDirtyGoals]);
+    function add(phase: string, group: Row[]) {
+        const id = 'M' + (Math.max(0, ...d.all.map((r) => Number(r.id.slice(1)) || 0)) + 1);
+        d.set(id, {
+            name: '',
+            phase,
+            order: String(Math.max(0, ...group.map((r) => Number(r.order))) + 1),
+            archived: 'Activo',
+            assigned: '',
+        });
+    }
+    return (
+        <div>
+            <p className="mide-note">
+                Administra las metas del Plan (M1…): cambia su nombre, muévelas de fase, ordénalas, agrega metas nuevas o archiva las
+                que ya no apliquen. Una meta con acciones no se puede archivar: primero reasigna sus acciones desde la pestaña
+                Acciones. Los cambios se aplican al elegir «Guardar cambios».
+            </p>
+            {d.dirty && <p className="mide-note">Hay cambios sin guardar. Guárdalos o descártalos antes de salir de esta pestaña.</p>}
+            {rows.fases.map((f) => {
+                const group = d.list.filter((r) => r.phase === f.id).sort((a, b) => +a.order - +b.order);
+                return (
+                    <section className="mide-panel admin-block" key={f.id}>
+                        <h2>
+                            Fase {f.id} · {f.name}{' '}
+                            <small>
+                                {f.period} · {group.filter((r) => r.archived === 'Activo').length} metas
+                            </small>
+                        </h2>
+                        {group.map((r, i) => {
+                            const old = rows.metas.find((m) => m.id === r.id),
+                                ids = rows.indicadoresPlan.filter((m) => m.parent === r.id).map((m) => m.id),
+                                n = rows.accionesPlan.filter((a) => ids.includes(a.parent)).length;
+                            return (
+                                <div className="admin-goal" key={r.id}>
+                                    <b className="admin-key-tag">{r.id}</b>
+                                    <div>
+                                        <Field
+                                            row={r}
+                                            field="name"
+                                            label="Nombre de la meta"
+                                            lines={2}
+                                            edit={p.canEdit && r.archived === 'Activo' ? d.set : undefined}
+                                        />
+                                        <div className="admin-meta">
+                                            <Tag>{RecordStatus(r, p.schema.metas.originalIds, p.modified.metas)}</Tag>
+                                            {old && (
+                                                <>
+                                                    Responsable <Responsible {...p} table="metas" row={old} />
+                                                </>
+                                            )}
+                                            {n} acciones{' '}
+                                            {n > 0 && (
+                                                <button className="admin-link" onClick={() => p.showActions(r.id)}>
+                                                    Ver acciones
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+                                    <label className="admin-field">
+                                        Fase
+                                        <Field
+                                            row={r}
+                                            field="phase"
+                                            label="Fase"
+                                            choices={rows.fases.map((f) => [f.id, 'Fase ' + f.id])}
+                                            edit={p.canEdit && r.archived === 'Activo' ? d.set : undefined}
+                                        />
+                                    </label>
+                                    {p.canEdit && (
+                                        <div className="admin-tools">
+                                            <button disabled={!i} onClick={() => d.move(group, i, i - 1)}>
+                                                Subir
+                                            </button>
+                                            <button disabled={i === group.length - 1} onClick={() => d.move(group, i, i + 1)}>
+                                                Bajar
+                                            </button>
+                                            <button
+                                                className="admin-danger"
+                                                onClick={() =>
+                                                    !old
+                                                        ? d.remove(r.id)
+                                                        : d.set(r.id, { archived: r.archived === 'Activo' ? 'Archivado' : 'Activo' })
+                                                }
+                                            >
+                                                {!old ? 'Quitar' : r.archived === 'Activo' ? 'Archivar' : 'Reactivar'}
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        })}
+                        {p.canEdit && <button onClick={() => add(f.id, group)}>Agregar meta a la fase {f.id}</button>}
+                    </section>
+                );
+            })}
+            {p.canEdit && (
+                <div className="admin-tools admin-sticky">
+                    <button className="mide-primary" disabled={p.busy || !d.dirty} onClick={() => void d.save()}>
+                        Guardar cambios
+                    </button>
+                    <button disabled={!d.dirty} onClick={d.discard}>
+                        Descartar cambios
+                    </button>
+                    <button disabled={p.busy} onClick={() => void d.reset()}>
+                        Restablecer metas originales
+                    </button>
+                </div>
+            )}
+        </div>
     );
 }

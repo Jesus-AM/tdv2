@@ -23,6 +23,7 @@ export type Table = {
 export type Schema = Record<string, Table>;
 export type View = {
     version: number;
+    modified: Record<string, string[]>;
     rows: Rows;
     events: { version: number; at: string; actor: string; detail: string }[];
 };
@@ -34,6 +35,10 @@ export type Change = {
     row?: Row;
     backup?: unknown;
     updated?: Row[];
+    axes?: Row[];
+    document?: unknown;
+    newGoal?: Row;
+    newIndicator?: Row;
     removed?: string[];
     review?: {
         state: string;
@@ -77,9 +82,5 @@ export const groups = [
     },
 ];
 export const states = ['Propuesto', 'Ratificado', 'En validación'];
-export const sources: Record<string, string[]> = {
-    rendicion: ['unidades', 'ejes', 'lineas', 'dgesui'],
-    configuracion: ['fases', 'tablero', 'textos', 'umbrales', 'marcos'],
-};
 export const matches = (row: Row, text: string) =>
     Object.values(row).some((v) => v?.toLocaleLowerCase('es').includes(text.trim().toLocaleLowerCase('es')));

@@ -1,15 +1,21 @@
 import { useState } from 'react';
-import { Button, MenuItem, TextField } from '@mui/material';
-
 type Metric = { k: string; n: string; u: string; ratio?: unknown };
 type Section = { n: string; campos: Metric[] };
-
-export default function InstrumentSections({ value, change }: { value: string; change: (s: string) => void }) {
-    const [advanced, setAdvanced] = useState(false);
-    const [originalKeys] = useState(() => new Set((JSON.parse(value) as Section[]).flatMap((s) => s.campos.map((f) => f.k))));
-    let sections: Section[] | undefined;
+export default function InstrumentSections({
+    value,
+    change,
+    canEdit,
+}: {
+    value: string;
+    change: (s: string) => void;
+    canEdit: boolean;
+}) {
+    const [error, setError] = useState('');
+    const blank = { section: '', k: '', n: '', u: 'num' },
+        [entry, setEntry] = useState(blank);
+    let sections: Section[] = [];
     try {
-        const parsed: unknown = JSON.parse(value);
+        const parsed = JSON.parse(value);
         if (
             Array.isArray(parsed) &&
             parsed.every(
@@ -22,87 +28,164 @@ export default function InstrumentSections({ value, change }: { value: string; c
         )
             sections = parsed;
     } catch {
-        /* El servidor valida la estructura al guardar. */
+        /* Allow editing an incomplete advanced JSON draft. */
     }
-    const write = (data: Section[]) => change(JSON.stringify(data, null, 2));
+    const units: Record<string, string> = { num: 'Número', pct: 'Porcentaje', esc: 'Escala 1–5' };
+    const choices = Object.entries(units).map(([k, v]) => (
+        <option key={k} value={k}>
+            {v}
+        </option>
+    ));
+    function write() {
+        change(JSON.stringify(sections, null, 2));
+    }
+    function add() {
+        const key = entry.k.trim();
+        if (!/^[a-z0-9_]{1,24}$/i.test(key)) {
+            setError('La clave admite letras, números y guion bajo.');
+            return;
+        }
+        if (sections.some((s) => s.campos.some((f) => f.k === key))) {
+            setError('Esa clave ya existe.');
+            return;
+        }
+        if (!entry.n.trim()) {
+            setError('Escribe el nombre del campo.');
+            return;
+        }
+        setError('');
+        const sectionName = entry.section.trim() || 'Resultados';
+        let section = sections.find((s) => s.n === sectionName);
+        if (!section) {
+            section = { n: sectionName, campos: [] };
+            sections.push(section);
+        }
+        section.campos.push({ k: entry.k.trim(), n: entry.n.trim(), u: entry.u });
+        write();
+        setEntry(blank);
+    }
     return (
-        <fieldset className="mide-metrics">
-            <legend>Secciones y campos de resultados</legend>
-            {sections && !advanced ? (
-                <>
-                    {sections.map((s, i) => (
-                        <div key={i}>
-                            <TextField
-                                size="small"
-                                label="Sección"
-                                value={s.n}
-                                onChange={(e) => {
-                                    s.n = e.target.value;
-                                    write(sections);
-                                }}
-                            />
-                            {s.campos.map((f, j) => (
-                                <div className="mide-metric" key={j}>
-                                    <TextField
-                                        size="small"
-                                        label="Clave del campo"
-                                        disabled={originalKeys.has(f.k)}
-                                        value={f.k}
-                                        onChange={(e) => {
-                                            f.k = e.target.value;
-                                            write(sections);
-                                        }}
-                                    />
-                                    <TextField
-                                        size="small"
-                                        label="Nombre del campo"
-                                        value={f.n}
-                                        onChange={(e) => {
-                                            f.n = e.target.value;
-                                            write(sections);
-                                        }}
-                                    />
-                                    <TextField
-                                        size="small"
-                                        label="Unidad"
-                                        select
-                                        value={f.u}
-                                        disabled={!!f.ratio}
-                                        onChange={(e) => {
-                                            f.u = e.target.value;
-                                            write(sections);
-                                        }}
-                                    >
-                                        <MenuItem value="num">Número</MenuItem>
-                                        <MenuItem value="pct">Porcentaje</MenuItem>
-                                        <MenuItem value="esc">Escala 1–5</MenuItem>
-                                    </TextField>
-                                </div>
+        <>
+            <h3>Campos de resultados</h3>
+            <p className="admin-sub">
+                Edita el nombre visible y la sección. La clave no cambia porque los cortes la usan. Los campos calculados se definen
+                en la edición avanzada.
+            </p>
+            <div className="mide-table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            {['Sección', 'Clave', 'Nombre', 'Unidad'].map((h) => (
+                                <th key={h}>{h}</th>
                             ))}
-                            <Button
-                                onClick={() => {
-                                    s.campos.push({ k: '', n: '', u: 'num' });
-                                    write(sections);
-                                }}
-                            >
-                                Agregar campo
-                            </Button>
-                        </div>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {sections.flatMap((s, si) =>
+                            s.campos.map((f, fi) => (
+                                <tr key={si + '-' + fi}>
+                                    <td>
+                                        {canEdit ? (
+                                            <input
+                                                aria-label="Sección"
+                                                value={s.n}
+                                                onChange={(e) => {
+                                                    s.n = e.target.value;
+                                                    write();
+                                                }}
+                                            />
+                                        ) : (
+                                            s.n
+                                        )}
+                                    </td>
+                                    <td>{f.k}</td>
+                                    <td>
+                                        {canEdit ? (
+                                            <input
+                                                aria-label="Nombre del campo"
+                                                value={f.n}
+                                                onChange={(e) => {
+                                                    f.n = e.target.value;
+                                                    write();
+                                                }}
+                                            />
+                                        ) : (
+                                            f.n
+                                        )}
+                                    </td>
+                                    <td>
+                                        {f.ratio ? (
+                                            'calculado'
+                                        ) : canEdit ? (
+                                            <select
+                                                aria-label="Unidad"
+                                                value={f.u}
+                                                onChange={(e) => {
+                                                    f.u = e.target.value;
+                                                    write();
+                                                }}
+                                            >
+                                                {choices}
+                                            </select>
+                                        ) : (
+                                            units[f.u]
+                                        )}
+                                    </td>
+                                </tr>
+                            )),
+                        )}
+                    </tbody>
+                </table>
+            </div>
+            {canEdit && (
+                <div className="admin-auto">
+                    {(
+                        [
+                            ['section', 'Sección del campo nuevo'],
+                            ['k', 'Clave del campo nuevo'],
+                            ['n', 'Nombre del campo nuevo'],
+                        ] as const
+                    ).map(([k, l]) => (
+                        <label className="admin-field" key={k}>
+                            {l}
+                            <input
+                                value={entry[k]}
+                                list={k === 'section' ? 'mide-instrument-sections' : undefined}
+                                maxLength={k === 'k' ? 24 : k === 'n' ? 120 : undefined}
+                                placeholder={k === 'section' ? 'Sección' : k === 'k' ? 'ej. b_red' : undefined}
+                                onChange={(e) => setEntry({ ...entry, [k]: e.target.value })}
+                            />
+                        </label>
                     ))}
-                    <Button onClick={() => write([...sections, { n: 'Resultados', campos: [] }])}>Agregar sección</Button>
-                </>
-            ) : (
-                <TextField
-                    fullWidth
-                    multiline
-                    minRows={4}
-                    maxRows={12}
-                    label="JSON de secciones"
-                    value={value}
-                    onChange={(e) => change(e.target.value)}
-                />
+                    <datalist id="mide-instrument-sections">
+                        {sections.map((s, i) => (
+                            <option key={i} value={s.n} />
+                        ))}
+                    </datalist>
+                    <label className="admin-field">
+                        Unidad
+                        <select value={entry.u} onChange={(e) => setEntry({ ...entry, u: e.target.value })}>
+                            {choices}
+                        </select>
+                    </label>
+                    <button type="button" onClick={add}>
+                        Agregar
+                    </button>
+                    {error && <p role="alert">{error}</p>}
+                </div>
             )}
-            <Button onClick={() => setAdvanced(!advanced)}>{advanced ? 'Ver campos' : 'Edición avanzada'}</Button>
-        </fieldset>
+            <details>
+                <summary>Edición avanzada (JSON de secciones)</summary>
+                {canEdit ? (
+                    <textarea aria-label="JSON de secciones" rows={10} value={value} onChange={(e) => change(e.target.value)} />
+                ) : (
+                    <pre>{value}</pre>
+                )}
+                <p className="admin-sub">
+                    Si modificas este texto, reemplaza la tabla anterior al guardar. Un campo calculado lleva «ratio»: [[numerador],
+                    [denominador]].
+                </p>
+            </details>
+        </>
     );
 }

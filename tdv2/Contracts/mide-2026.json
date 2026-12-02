@@ -29,6 +29,18 @@
             "SID"
           ],
           "kind": "multi"
+        },
+        {
+          "key": "assigned",
+          "label": "Responsables",
+          "kind": "multi",
+          "choices": [
+            "DGTI",
+            "SOR",
+            "STE",
+            "SDS",
+            "SID"
+          ]
         }
       ],
       "create": false,
@@ -59,6 +71,18 @@
           "key": "description",
           "label": "Texto del lineamiento",
           "kind": "memo"
+        },
+        {
+          "key": "assigned",
+          "label": "Responsables",
+          "kind": "multi",
+          "choices": [
+            "DGTI",
+            "SOR",
+            "STE",
+            "SDS",
+            "SID"
+          ]
         }
       ],
       "create": true,
@@ -133,6 +157,18 @@
             "Archivado"
           ],
           "required": true
+        },
+        {
+          "key": "assigned",
+          "label": "Responsables",
+          "kind": "multi",
+          "choices": [
+            "DGTI",
+            "SOR",
+            "STE",
+            "SDS",
+            "SID"
+          ]
         }
       ],
       "create": true,
@@ -298,6 +334,12 @@
             "8",
             "G"
           ]
+        },
+        {
+          "key": "evaluation",
+          "label": "Evaluación anual OCDE-CAD",
+          "kind": "evaluation",
+          "maxLength": 32000
         }
       ],
       "create": true,
@@ -748,6 +790,12 @@
             "8",
             "G"
           ]
+        },
+        {
+          "key": "evaluation",
+          "label": "Evaluación anual OCDE-CAD",
+          "kind": "evaluation",
+          "maxLength": 32000
         }
       ],
       "create": true,
@@ -1087,6 +1135,18 @@
         {
           "key": "kpis",
           "label": "Cifras destacadas"
+        },
+        {
+          "key": "assigned",
+          "label": "Responsables",
+          "kind": "multi",
+          "choices": [
+            "DGTI",
+            "SOR",
+            "STE",
+            "SDS",
+            "SID"
+          ]
         }
       ],
       "create": true,
@@ -1332,63 +1392,72 @@
         "name": "Innovación tecnológica y exploración de tecnologías avanzadas",
         "description": "Promueve la optimización de procesos mediante la tecnología, así como la exploración, evaluación y adopción responsable de tecnologías avanzadas.",
         "objective": "Objetivos específicos 1 y 2",
-        "areas": "STE,SID"
+        "areas": "STE,SID",
+        "assigned": "STE"
       },
       {
         "id": "P2",
         "name": "Infraestructura tecnológica sólida",
         "description": "Establece las bases técnicas de equipamiento para la conectividad, el cómputo y el almacenamiento, con plataformas robustas, escalables, seguras y resilientes.",
         "objective": "Objetivo específico 3",
-        "areas": "SOR"
+        "areas": "SOR",
+        "assigned": "SOR"
       },
       {
         "id": "P3",
         "name": "Desarrollo y adopción de soluciones tecnológicas",
         "description": "Orienta la creación, adquisición e integración de soluciones digitales, privilegiando la interoperabilidad, la experiencia de usuario y la seguridad de la información.",
         "objective": "Objetivo específico 1",
-        "areas": "SID,SDS"
+        "areas": "SID,SDS",
+        "assigned": "SDS"
       },
       {
         "id": "P4",
         "name": "Tecnología para la investigación y ciencia abierta",
         "description": "Fortalece el ecosistema de investigación mediante tecnologías que apoyen la generación, análisis, preservación y difusión del conocimiento.",
         "objective": "Objetivo específico 4",
-        "areas": "STE,SID,SOR,SDS"
+        "areas": "STE,SID,SOR,SDS",
+        "assigned": "SID"
       },
       {
         "id": "P5",
         "name": "Gobernanza de datos y ciberseguridad",
         "description": "Fortalece el uso ético, seguro y estratégico de los datos institucionales, la privacidad e integridad de la información y la toma de decisiones basada en datos.",
         "objective": "Objetivo específico 5",
-        "areas": "SID,SOR,SDS"
+        "areas": "SID,SOR,SDS",
+        "assigned": "SID"
       },
       {
         "id": "P6",
         "name": "Gestión del cambio y cultura digital",
         "description": "Genera condiciones organizacionales favorables para la adopción tecnológica mediante formación continua, comunicación y liderazgo institucional.",
         "objective": "Objetivo específico 6",
-        "areas": "SID,STE"
+        "areas": "SID,STE",
+        "assigned": "STE"
       },
       {
         "id": "P7",
         "name": "Sustentabilidad tecnológica y responsabilidad ambiental",
         "description": "Promueve el uso eficiente, responsable y ambientalmente sustentable de la tecnología en todos los ámbitos de la vida universitaria.",
         "objective": "Objetivo específico 7",
-        "areas": "SOR"
+        "areas": "SOR",
+        "assigned": "SOR"
       },
       {
         "id": "P8",
         "name": "Financiamiento y sostenibilidad institucional de la innovación tecnológica",
         "description": "Garantiza previsibilidad presupuestal, diversificación de fuentes, eficiencia y transparencia en la asignación de recursos para la transformación digital.",
         "objective": "Objetivo específico 8",
-        "areas": "SOR"
+        "areas": "SOR",
+        "assigned": "DGTI"
       },
       {
         "id": "T",
         "name": "Transversal · Gestión de la política y del PITD",
         "description": "Gobierno, seguimiento y evaluación de la Política y del Programa Institucional de Transformación Digital.",
         "objective": "Anexo 3, Gestión de la política",
-        "areas": ""
+        "areas": "",
+        "assigned": "DGTI"
       }
     ],
     "lineamientos": [
@@ -1397,336 +1466,384 @@
         "name": "Innovación en los procesos académicos",
         "pillar": "P1",
         "action": "Incorporar recursos y entornos digitales de forma progresiva y planificada en la enseñanza, el aprendizaje y la evaluación.",
-        "description": "Los procesos de enseñanza, aprendizaje y evaluación deberán incorporar recursos y entornos digitales de forma progresiva y planificada, incluyendo la adopción de tecnologías avanzadas, una vez que estas hayan sido evaluadas institucionalmente."
+        "description": "Los procesos de enseñanza, aprendizaje y evaluación deberán incorporar recursos y entornos digitales de forma progresiva y planificada, incluyendo la adopción de tecnologías avanzadas, una vez que estas hayan sido evaluadas institucionalmente.",
+        "assigned": "STE"
       },
       {
         "id": "1.1.2",
         "name": "Innovación en los procesos académicos",
         "pillar": "P1",
         "action": "Regular el uso de la inteligencia artificial en la enseñanza-aprendizaje, privilegiando habilidades e integridad académica.",
-        "description": "Se deberá regular el uso de herramientas de inteligencia artificial en los procesos de enseñanza-aprendizaje, privilegiando el desarrollo de habilidades entre los estudiantes, así como la integridad académica."
+        "description": "Se deberá regular el uso de herramientas de inteligencia artificial en los procesos de enseñanza-aprendizaje, privilegiando el desarrollo de habilidades entre los estudiantes, así como la integridad académica.",
+        "assigned": "STE"
       },
       {
         "id": "1.1.3",
         "name": "Innovación en los procesos académicos",
         "pillar": "P1",
         "action": "Las plataformas digitales educativas deberán ser accesibles, seguras y orientadas a la experiencia del estudiante.",
-        "description": "Las plataformas digitales educativas deberán ser accesibles, seguras y diseñadas para mejorar la experiencia del estudiante."
+        "description": "Las plataformas digitales educativas deberán ser accesibles, seguras y diseñadas para mejorar la experiencia del estudiante.",
+        "assigned": "STE"
       },
       {
         "id": "1.2.1",
         "name": "Innovación en los procesos administrativos",
         "pillar": "P1",
         "action": "Fortalecer los servicios administrativos incrementando su automatización con criterios de eficiencia, trazabilidad y orientación al usuario.",
-        "description": "Los servicios administrativos deberán ser fortalecidos incrementando su automatización con criterios de eficiencia, trazabilidad y orientación al usuario."
+        "description": "Los servicios administrativos deberán ser fortalecidos incrementando su automatización con criterios de eficiencia, trazabilidad y orientación al usuario.",
+        "assigned": "SDS"
       },
       {
         "id": "1.2.2",
         "name": "Innovación en los procesos administrativos",
         "pillar": "P1",
         "action": "Impulsar herramientas de análisis inteligente de datos para el apoyo en la toma de decisiones.",
-        "description": "Se impulsará el uso de herramientas de análisis inteligente de datos para apoyo en la toma de decisiones."
+        "description": "Se impulsará el uso de herramientas de análisis inteligente de datos para apoyo en la toma de decisiones.",
+        "assigned": "SID"
       },
       {
         "id": "1.2.3",
         "name": "Innovación en los procesos administrativos",
         "pillar": "P1",
         "action": "Los rediseños y nuevos procesos deberán considerar la digitalización y automatización.",
-        "description": "Los rediseños (reingeniería), así como el diseño de nuevos procesos institucionales deberán considerar la digitalización y automatización como un medio para fortalecer la eficiencia operativa y la transparencia."
+        "description": "Los rediseños (reingeniería), así como el diseño de nuevos procesos institucionales deberán considerar la digitalización y automatización como un medio para fortalecer la eficiencia operativa y la transparencia.",
+        "assigned": "SDS"
       },
       {
         "id": "1.3.1",
         "name": "Exploración y evaluación",
         "pillar": "P1",
         "action": "Promover espacios y recursos para experimentar con tecnologías emergentes orientados a retos institucionales concretos.",
-        "description": "La institución deberá promover espacios y recursos para la experimentación con tecnologías emergentes, orientados a resolver retos institucionales concretos. Tales tecnologías incluyen la inteligencia artificial, blockchain, big data o IoT (Internet de las Cosas), entre otras. Además, se deberá anticipar tendencias tecnológicas y fortalecer la capacidad de adaptación de la Universidad a un entorno digital en constante cambio."
+        "description": "La institución deberá promover espacios y recursos para la experimentación con tecnologías emergentes, orientados a resolver retos institucionales concretos. Tales tecnologías incluyen la inteligencia artificial, blockchain, big data o IoT (Internet de las Cosas), entre otras. Además, se deberá anticipar tendencias tecnológicas y fortalecer la capacidad de adaptación de la Universidad a un entorno digital en constante cambio.",
+        "assigned": "DGTI"
       },
       {
         "id": "1.3.2",
         "name": "Exploración y evaluación",
         "pillar": "P1",
         "action": "Evaluar toda tecnología emergente en su impacto técnico, ético, legal y, en su caso, pedagógico.",
-        "description": "Toda tecnología emergente considerada para adopción deberá ser evaluada en cuanto a su impacto técnico, ético, legal y, en su caso, pedagógico."
+        "description": "Toda tecnología emergente considerada para adopción deberá ser evaluada en cuanto a su impacto técnico, ético, legal y, en su caso, pedagógico.",
+        "assigned": "SID"
       },
       {
         "id": "1.4.1",
         "name": "Adopción responsable",
         "pillar": "P1",
         "action": "Alinear la adopción de tecnologías emergentes con los objetivos estratégicos institucionales.",
-        "description": "La adopción de tecnologías emergentes deberá alinearse con los objetivos estratégicos institucionales, tales como la calidad en la educación, la eficiencia administrativa y la transparencia institucional."
+        "description": "La adopción de tecnologías emergentes deberá alinearse con los objetivos estratégicos institucionales, tales como la calidad en la educación, la eficiencia administrativa y la transparencia institucional.",
+        "assigned": "DGTI"
       },
       {
         "id": "1.4.2",
         "name": "Adopción responsable",
         "pillar": "P1",
         "action": "Fortalecer las capacidades técnicas internas antes de cualquier adopción tecnológica de gran escala.",
-        "description": "Las capacidades técnicas internas deberán fortalecerse previamente a cualquier adopción tecnológica de gran escala."
+        "description": "Las capacidades técnicas internas deberán fortalecerse previamente a cualquier adopción tecnológica de gran escala.",
+        "assigned": "DGTI"
       },
       {
         "id": "2.1.1",
         "name": "Red y conectividad",
         "pillar": "P2",
         "action": "Mantener la conectividad con estándares de alta disponibilidad, cobertura y calidad de servicio.",
-        "description": "La conectividad en los espacios universitarios deberá mantenerse con estándares de alta disponibilidad, cobertura y calidad de servicio."
+        "description": "La conectividad en los espacios universitarios deberá mantenerse con estándares de alta disponibilidad, cobertura y calidad de servicio.",
+        "assigned": "SOR"
       },
       {
         "id": "2.1.2",
         "name": "Red y conectividad",
         "pillar": "P2",
         "action": "Priorizar las zonas con cobertura limitada y alta demanda en los planes de expansión.",
-        "description": "Las zonas con cobertura limitada y alta demanda deberán ser priorizadas dentro de los planes de expansión tecnológica institucional."
+        "description": "Las zonas con cobertura limitada y alta demanda deberán ser priorizadas dentro de los planes de expansión tecnológica institucional.",
+        "assigned": "SOR"
       },
       {
         "id": "2.2.1",
         "name": "Hardware",
         "pillar": "P2",
         "action": "Actualizar periódicamente la infraestructura para garantizar compatibilidad, seguridad, escalabilidad y no obsolescencia.",
-        "description": "La infraestructura tecnológica deberá actualizarse periódicamente para garantizar su compatibilidad, seguridad, escalabilidad y no obsolescencia."
+        "description": "La infraestructura tecnológica deberá actualizarse periódicamente para garantizar su compatibilidad, seguridad, escalabilidad y no obsolescencia.",
+        "assigned": "SOR"
       },
       {
         "id": "2.2.2",
         "name": "Hardware",
         "pillar": "P2",
         "action": "Garantizar el acceso a equipos y plataformas en condiciones de equidad.",
-        "description": "El acceso a equipos y plataformas digitales deberá garantizarse en condiciones de equidad para toda la comunidad universitaria."
+        "description": "El acceso a equipos y plataformas digitales deberá garantizarse en condiciones de equidad para toda la comunidad universitaria.",
+        "assigned": "SOR"
       },
       {
         "id": "2.3.1",
         "name": "Servicios y plataformas en la nube",
         "pillar": "P2",
         "action": "Evaluar el costo-beneficio de servicios de nube pública y de aplicación específica antes de migrar o adoptar.",
-        "description": "Se deberá evaluar el costo-beneficio de servicios de nube pública para las necesidades de procesamiento y almacenamiento de la información, así como de plataformas de nube de aplicación específica, a fin de determinar la viabilidad de cualquier migración o adopción de la nube para nuevas soluciones."
+        "description": "Se deberá evaluar el costo-beneficio de servicios de nube pública para las necesidades de procesamiento y almacenamiento de la información, así como de plataformas de nube de aplicación específica, a fin de determinar la viabilidad de cualquier migración o adopción de la nube para nuevas soluciones.",
+        "assigned": "DGTI"
       },
       {
         "id": "2.3.2",
         "name": "Servicios y plataformas en la nube",
         "pillar": "P2",
         "action": "Conocer los acuerdos, términos de servicio y tratamiento de datos antes de contratar.",
-        "description": "Se deberán conocer los acuerdos y términos de servicio y tratamiento de datos de las nubes públicas previo a la contratación de cualquier servicio."
+        "description": "Se deberán conocer los acuerdos y términos de servicio y tratamiento de datos de las nubes públicas previo a la contratación de cualquier servicio.",
+        "assigned": "SID"
       },
       {
         "id": "3.1.1",
         "name": "Desarrollo interno",
         "pillar": "P3",
         "action": "Las soluciones desarrolladas deberán responder a necesidades institucionales previamente identificadas y justificadas.",
-        "description": "Las soluciones desarrolladas por la Universidad deberán responder a necesidades institucionales previamente identificadas y justificadas."
+        "description": "Las soluciones desarrolladas por la Universidad deberán responder a necesidades institucionales previamente identificadas y justificadas.",
+        "assigned": "SDS"
       },
       {
         "id": "3.1.2",
         "name": "Desarrollo interno",
         "pillar": "P3",
         "action": "Llevar a cabo estrictos procesos de análisis, diseño, desarrollo y pruebas antes de liberar una solución.",
-        "description": "Se llevarán a cabo estrictos procesos de análisis de requisitos, diseño, desarrollo y pruebas, antes de liberar una solución."
+        "description": "Se llevarán a cabo estrictos procesos de análisis de requisitos, diseño, desarrollo y pruebas, antes de liberar una solución.",
+        "assigned": "SDS"
       },
       {
         "id": "3.1.3",
         "name": "Desarrollo interno",
         "pillar": "P3",
         "action": "Incluir metodologías centradas en la experiencia de usuario y criterios de mantenibilidad e interoperabilidad.",
-        "description": "Los procesos de desarrollo deberán incluir metodologías centradas en la experiencia de usuario, además de considerar criterios de mantenibilidad e interoperabilidad."
+        "description": "Los procesos de desarrollo deberán incluir metodologías centradas en la experiencia de usuario, además de considerar criterios de mantenibilidad e interoperabilidad.",
+        "assigned": "SDS"
       },
       {
         "id": "3.1.4",
         "name": "Desarrollo interno",
         "pillar": "P3",
         "action": "Adoptar medidas de seguridad de la información conforme a las políticas de ciberseguridad.",
-        "description": "Se deberán adoptar medidas adecuadas de seguridad de la información, de conformidad con las políticas de ciberseguridad institucionales."
+        "description": "Se deberán adoptar medidas adecuadas de seguridad de la información, de conformidad con las políticas de ciberseguridad institucionales.",
+        "assigned": "SDS"
       },
       {
         "id": "3.2.1",
         "name": "Adopción de soluciones externas",
         "pillar": "P3",
         "action": "Seleccionar soluciones de terceros con base en estándares de calidad, accesibilidad, seguridad y compatibilidad.",
-        "description": "Las soluciones tecnológicas de terceros deberán ser seleccionadas con base en estándares de calidad, accesibilidad, seguridad y compatibilidad con los sistemas institucionales."
+        "description": "Las soluciones tecnológicas de terceros deberán ser seleccionadas con base en estándares de calidad, accesibilidad, seguridad y compatibilidad con los sistemas institucionales.",
+        "assigned": "DGTI"
       },
       {
         "id": "3.2.2",
         "name": "Adopción de soluciones externas",
         "pillar": "P3",
         "action": "Integrar toda solución adoptada mediante mecanismos formales de validación técnica y funcional.",
-        "description": "Toda solución adoptada deberá integrarse en el ecosistema digital universitario mediante mecanismos formales de validación técnica y funcional."
+        "description": "Toda solución adoptada deberá integrarse en el ecosistema digital universitario mediante mecanismos formales de validación técnica y funcional.",
+        "assigned": "DGTI"
       },
       {
         "id": "3.2.3",
         "name": "Adopción de soluciones externas",
         "pillar": "P3",
         "action": "Considerar aplicaciones y plataformas de software libre con criterios de soporte y mantenibilidad.",
-        "description": "Deberán considerarse aplicaciones y plataformas de software libre que, además de satisfacer las necesidades institucionales, cumplan con criterios de soporte y mantenibilidad."
+        "description": "Deberán considerarse aplicaciones y plataformas de software libre que, además de satisfacer las necesidades institucionales, cumplan con criterios de soporte y mantenibilidad.",
+        "assigned": "DGTI"
       },
       {
         "id": "4.1.1",
         "name": "Infraestructura digital para la investigación",
         "pillar": "P4",
         "action": "Contar con plataformas para el diseño, ejecución y análisis de proyectos de investigación.",
-        "description": "La Universidad deberá contar con plataformas tecnológicas que faciliten el diseño, ejecución y análisis de proyectos de investigación, incluyendo sistemas para gestión de datos, laboratorios virtuales y colaboración remota."
+        "description": "La Universidad deberá contar con plataformas tecnológicas que faciliten el diseño, ejecución y análisis de proyectos de investigación, incluyendo sistemas para gestión de datos, laboratorios virtuales y colaboración remota.",
+        "assigned": "DGTI"
       },
       {
         "id": "4.1.2",
         "name": "Infraestructura digital para la investigación",
         "pillar": "P4",
         "action": "Priorizar la interoperabilidad de sistemas de investigación con bases nacionales e internacionales.",
-        "description": "Se priorizará la interoperabilidad de sistemas de investigación con bases de datos nacionales e internacionales."
+        "description": "Se priorizará la interoperabilidad de sistemas de investigación con bases de datos nacionales e internacionales.",
+        "assigned": "DGTI"
       },
       {
         "id": "4.2.1",
         "name": "Repositorios y datos abiertos",
         "pillar": "P4",
         "action": "Promover el uso del repositorio institucional alineado con estándares de ciencia abierta.",
-        "description": "La UACJ promoverá el uso del repositorio institucional para publicaciones, tesis, informes técnicos y bases de datos, alineado con estándares de ciencia abierta."
+        "description": "La UACJ promoverá el uso del repositorio institucional para publicaciones, tesis, informes técnicos y bases de datos, alineado con estándares de ciencia abierta.",
+        "assigned": "STE"
       },
       {
         "id": "4.2.2",
         "name": "Repositorios y datos abiertos",
         "pillar": "P4",
         "action": "Publicar en formatos abiertos los datos de investigaciones financiadas con recursos públicos, salvo impedimento ético o legal.",
-        "description": "Los conjuntos de datos generados por investigaciones financiadas con recursos públicos deberán ser publicados en formatos abiertos, salvo que exista impedimento ético o legal."
+        "description": "Los conjuntos de datos generados por investigaciones financiadas con recursos públicos deberán ser publicados en formatos abiertos, salvo que exista impedimento ético o legal.",
+        "assigned": "SID"
       },
       {
         "id": "4.3.1",
         "name": "Herramientas digitales para la gestión de la investigación",
         "pillar": "P4",
         "action": "Establecer plataformas integradas para convocatorias, evaluación, gestión y registro de productos científicos.",
-        "description": "Se establecerán plataformas integradas para el seguimiento de convocatorias, evaluación de proyectos, gestión de proyectos, registro de productos científicos y trazabilidad de resultados."
+        "description": "Se establecerán plataformas integradas para el seguimiento de convocatorias, evaluación de proyectos, gestión de proyectos, registro de productos científicos y trazabilidad de resultados.",
+        "assigned": "DGTI"
       },
       {
         "id": "4.3.2",
         "name": "Herramientas digitales para la gestión de la investigación",
         "pillar": "P4",
         "action": "Alinear las herramientas con estándares nacionales de identificación, como el perfil único de investigador.",
-        "description": "Se garantizará que estas herramientas estén alineadas con estándares nacionales de identificación de datos, por ejemplo, el perfil único de investigador, y que faciliten procesos de rendición de cuentas y evaluación institucional."
+        "description": "Se garantizará que estas herramientas estén alineadas con estándares nacionales de identificación de datos, por ejemplo, el perfil único de investigador, y que faciliten procesos de rendición de cuentas y evaluación institucional.",
+        "assigned": "DGTI"
       },
       {
         "id": "4.4.1",
         "name": "Ética, seguridad y propiedad intelectual",
         "pillar": "P4",
         "action": "Respetar la integridad científica, la protección de datos sensibles y la propiedad intelectual.",
-        "description": "Toda solución tecnológica para investigación deberá respetar la integridad científica, la protección de datos sensibles y las regulaciones sobre propiedad intelectual."
+        "description": "Toda solución tecnológica para investigación deberá respetar la integridad científica, la protección de datos sensibles y las regulaciones sobre propiedad intelectual.",
+        "assigned": "SID"
       },
       {
         "id": "4.4.2",
         "name": "Ética, seguridad y propiedad intelectual",
         "pillar": "P4",
         "action": "Establecer lineamientos tecnológicos para la gestión de datos personales, genómicos, experimentales y otros insumos sensibles.",
-        "description": "Se establecerán lineamientos tecnológicos para la gestión responsable de datos personales, datos genómicos, resultados experimentales y otros insumos sensibles."
+        "description": "Se establecerán lineamientos tecnológicos para la gestión responsable de datos personales, datos genómicos, resultados experimentales y otros insumos sensibles.",
+        "assigned": "SID"
       },
       {
         "id": "5.1.1",
         "name": "Gobernanza y ética de datos",
         "pillar": "P5",
         "action": "Establecer marcos de gobernanza de datos que prioricen calidad, trazabilidad, seguridad y utilidad estratégica.",
-        "description": "La institución deberá establecer marcos de gobernanza de datos que prioricen su calidad, trazabilidad, seguridad y utilidad estratégica."
+        "description": "La institución deberá establecer marcos de gobernanza de datos que prioricen su calidad, trazabilidad, seguridad y utilidad estratégica.",
+        "assigned": "SID"
       },
       {
         "id": "5.1.2",
         "name": "Gobernanza y ética de datos",
         "pillar": "P5",
         "action": "Regir el uso de los datos por principios de legalidad, ética, privacidad y transparencia.",
-        "description": "El uso institucional de los datos deberá regirse por principios de legalidad, ética, protección de la privacidad y transparencia."
+        "description": "El uso institucional de los datos deberá regirse por principios de legalidad, ética, protección de la privacidad y transparencia.",
+        "assigned": "SID"
       },
       {
         "id": "5.2.1",
         "name": "Ciberseguridad",
         "pillar": "P5",
         "action": "Contar con mecanismos robustos de prevención, detección y respuesta ante incidentes.",
-        "description": "La infraestructura tecnológica deberá contar con mecanismos robustos de prevención, detección y respuesta ante incidentes de ciberseguridad."
+        "description": "La infraestructura tecnológica deberá contar con mecanismos robustos de prevención, detección y respuesta ante incidentes de ciberseguridad.",
+        "assigned": "SOR"
       },
       {
         "id": "5.2.2",
         "name": "Continuidad operativa",
         "pillar": "P5",
         "action": "Asegurar la continuidad de los sistemas críticos mediante planes de respaldo, contingencia y recuperación.",
-        "description": "La continuidad operativa de los sistemas críticos deberá ser asegurada mediante planes de respaldo, contingencia y recuperación."
+        "description": "La continuidad operativa de los sistemas críticos deberá ser asegurada mediante planes de respaldo, contingencia y recuperación.",
+        "assigned": "SOR"
       },
       {
         "id": "6.1.1",
         "name": "Formación y capacitación",
         "pillar": "P6",
         "action": "Establecer programas estructurados de formación en competencias digitales para todos los perfiles institucionales.",
-        "description": "La institución deberá establecer programas estructurados de formación en competencias digitales para todos los perfiles institucionales."
+        "description": "La institución deberá establecer programas estructurados de formación en competencias digitales para todos los perfiles institucionales.",
+        "assigned": "STE"
       },
       {
         "id": "6.1.2",
         "name": "Formación y capacitación",
         "pillar": "P6",
         "action": "Adaptar contenidos y enfoques formativos a los cambios tecnológicos y necesidades de cada área.",
-        "description": "Los contenidos y enfoques formativos deberán adaptarse a los cambios tecnológicos y necesidades detectadas en cada área."
+        "description": "Los contenidos y enfoques formativos deberán adaptarse a los cambios tecnológicos y necesidades detectadas en cada área.",
+        "assigned": "STE"
       },
       {
         "id": "6.2.1",
         "name": "Cultura y liderazgo",
         "pillar": "P6",
         "action": "Promover una cultura organizacional basada en el aprendizaje, la colaboración y la innovación tecnológica.",
-        "description": "Se promoverá una cultura organizacional basada en el aprendizaje, la colaboración y la innovación tecnológica."
+        "description": "Se promoverá una cultura organizacional basada en el aprendizaje, la colaboración y la innovación tecnológica.",
+        "assigned": "SOR"
       },
       {
         "id": "6.2.2",
         "name": "Cultura y liderazgo",
         "pillar": "P6",
         "action": "Los liderazgos institucionales deberán ser actores activos en la transformación digital.",
-        "description": "Los liderazgos institucionales deberán ser actores activos en la transformación digital y en el acompañamiento al cambio organizacional."
+        "description": "Los liderazgos institucionales deberán ser actores activos en la transformación digital y en el acompañamiento al cambio organizacional.",
+        "assigned": "SOR"
       },
       {
         "id": "7.1.1",
         "name": "Tecnología sustentable",
         "pillar": "P7",
         "action": "Considerar criterios de eficiencia energética, reutilización y reducción del impacto ambiental en la adquisición y uso de tecnología.",
-        "description": "La adquisición y uso de tecnologías deberá considerar criterios de eficiencia energética, reutilización y reducción del impacto ambiental."
+        "description": "La adquisición y uso de tecnologías deberá considerar criterios de eficiencia energética, reutilización y reducción del impacto ambiental.",
+        "assigned": "SID"
       },
       {
         "id": "7.1.2",
         "name": "Tecnología sustentable",
         "pillar": "P7",
         "action": "Gestionar los equipos en desuso mediante políticas de reciclaje o reacondicionamiento.",
-        "description": "Los dispositivos y equipos en desuso deberán ser gestionados mediante políticas institucionales de reciclaje o reacondicionamiento."
+        "description": "Los dispositivos y equipos en desuso deberán ser gestionados mediante políticas institucionales de reciclaje o reacondicionamiento.",
+        "assigned": "SOR"
       },
       {
         "id": "7.2.1",
         "name": "Responsabilidad ambiental digital",
         "pillar": "P7",
         "action": "Promover hábitos digitales responsables, como optimizar impresiones y reducir la duplicación de información.",
-        "description": "Se deberán promover hábitos digitales responsables, como apagar equipos de cómputo, optimizar impresiones y reducir la duplicación de información."
+        "description": "Se deberán promover hábitos digitales responsables, como apagar equipos de cómputo, optimizar impresiones y reducir la duplicación de información.",
+        "assigned": "STE"
       },
       {
         "id": "7.2.2",
         "name": "Responsabilidad ambiental digital",
         "pillar": "P7",
         "action": "Promover esquemas de reducción de papel mediante soluciones tecnológicas.",
-        "description": "Se promoverán esquemas de reducción de papel en los procesos académicos y administrativos, especialmente empleando soluciones tecnológicas que soporten dichos procesos de manera eficiente sin la necesidad de papel."
+        "description": "Se promoverán esquemas de reducción de papel en los procesos académicos y administrativos, especialmente empleando soluciones tecnológicas que soporten dichos procesos de manera eficiente sin la necesidad de papel.",
+        "assigned": "DGTI"
       },
       {
         "id": "7.2.3",
         "name": "Responsabilidad ambiental digital",
         "pillar": "P7",
         "action": "Incorporar criterios de sustentabilidad ambiental en la compra y contratación tecnológica.",
-        "description": "Los procesos de compra y contratación tecnológica deberán incorporar criterios de sustentabilidad ambiental."
+        "description": "Los procesos de compra y contratación tecnológica deberán incorporar criterios de sustentabilidad ambiental.",
+        "assigned": "DGTI"
       },
       {
         "id": "8.1.1",
         "name": "Asignación presupuestal",
         "pillar": "P8",
         "action": "Asegurar una partida presupuestal específica para el desarrollo, mantenimiento e implementación de infraestructura y soluciones digitales.",
-        "description": "La Universidad deberá asegurar una partida presupuestal específica que cubra el desarrollo, mantenimiento e implementación de infraestructura y soluciones digitales."
+        "description": "La Universidad deberá asegurar una partida presupuestal específica que cubra el desarrollo, mantenimiento e implementación de infraestructura y soluciones digitales.",
+        "assigned": "DGTI"
       },
       {
         "id": "8.2.1",
         "name": "Eficiencia y diversificación financiera",
         "pillar": "P8",
         "action": "Diversificar el financiamiento hacia fondos federales, estatales, cooperación internacional y asociaciones público-privadas.",
-        "description": "Será prioritario optimizar el uso de recursos existentes y diversificar el financiamiento hacia fondos federales, estatales, cooperación internacional y asociaciones público-privadas."
+        "description": "Será prioritario optimizar el uso de recursos existentes y diversificar el financiamiento hacia fondos federales, estatales, cooperación internacional y asociaciones público-privadas.",
+        "assigned": "DGTI"
       },
       {
         "id": "8.3.1",
         "name": "Transparencia en el uso de recursos",
         "pillar": "P8",
         "action": "La asignación de recursos para innovación digital deberá ser trazable, pública y alineada con las metas institucionales.",
-        "description": "La asignación de recursos para innovación digital deberá ser trazable, pública y alineada con las estrategias y metas institucionales, bajo la supervisión de instancias de planeación y control interno."
+        "description": "La asignación de recursos para innovación digital deberá ser trazable, pública y alineada con las estrategias y metas institucionales, bajo la supervisión de instancias de planeación y control interno.",
+        "assigned": "STE"
       },
       {
         "id": "GP",
         "name": "Gestión y evaluación de la política",
         "pillar": "T",
         "action": "Gobernar, dar seguimiento y evaluar la Política y el PITD.",
-        "description": "Gobierno, seguimiento y evaluación de la Política y del PITD por el Comité Ejecutivo de Innovación Tecnológica y sus subcomités (Anexo 3, Gestión de la política)."
+        "description": "Gobierno, seguimiento y evaluación de la Política y del PITD por el Comité Ejecutivo de Innovación Tecnológica y sus subcomités (Anexo 3, Gestión de la política).",
+        "assigned": "DGTI"
       }
     ],
     "fases": [
@@ -1769,175 +1886,200 @@
         "name": "Constitución del Comité Ejecutivo y 5 subcomités",
         "phase": "1",
         "order": "0",
-        "archived": "Activo"
+        "archived": "Activo",
+        "assigned": "DGTI"
       },
       {
         "id": "M2",
         "name": "Diagnóstico de madurez digital institucional: i. procesos; ii. competencias digitales (gobernanza, ciberseguridad y herramientas digitales); iii. infraestructura y seguridad; iv. sustentabilidad tecnológica",
         "phase": "1",
         "order": "10",
-        "archived": "Activo"
+        "archived": "Activo",
+        "assigned": "DGTI"
       },
       {
         "id": "M3",
         "name": "Definición de políticas de gobernanza de datos",
         "phase": "1",
         "order": "20",
-        "archived": "Activo"
+        "archived": "Activo",
+        "assigned": "SID"
       },
       {
         "id": "M4",
         "name": "Talleres de cultura de datos",
         "phase": "1",
         "order": "30",
-        "archived": "Activo"
+        "archived": "Activo",
+        "assigned": "SID"
       },
       {
         "id": "M5",
         "name": "Primera evaluación de avances del PITD",
         "phase": "1",
         "order": "40",
-        "archived": "Activo"
+        "archived": "Activo",
+        "assigned": "SID"
       },
       {
         "id": "M6",
         "name": "Optimización de la base de datos institucional (FAIR)",
         "phase": "2",
         "order": "50",
-        "archived": "Activo"
+        "archived": "Activo",
+        "assigned": "SID"
       },
       {
         "id": "M7",
         "name": "Plataforma BI / dashboards ejecutivos",
         "phase": "2",
         "order": "60",
-        "archived": "Activo"
+        "archived": "Activo",
+        "assigned": "SID"
       },
       {
         "id": "M8",
         "name": "Capacitación en competencias digitales del personal académico y administrativo",
         "phase": "2",
         "order": "70",
-        "archived": "Activo"
+        "archived": "Activo",
+        "assigned": "DGTI"
       },
       {
         "id": "M9",
         "name": "Plan de mejora, rediseño y diseño de procesos académico-administrativos y administrativos (jerarquización y puesta en marcha)",
         "phase": "2",
         "order": "80",
-        "archived": "Activo"
+        "archived": "Activo",
+        "assigned": "SDS"
       },
       {
         "id": "M10",
         "name": "Lineamientos y/o guías de seguridad de la información",
         "phase": "2",
         "order": "90",
-        "archived": "Activo"
+        "archived": "Activo",
+        "assigned": "DGTI"
       },
       {
         "id": "M11",
         "name": "Primera evaluación de indicadores institucionales internos y externos con datos integrados (Fase 1)",
         "phase": "2",
         "order": "100",
-        "archived": "Activo"
+        "archived": "Activo",
+        "assigned": "SID"
       },
       {
         "id": "M12",
         "name": "Eficiencia y diversificación financiera",
         "phase": "2",
         "order": "110",
-        "archived": "Activo"
+        "archived": "Activo",
+        "assigned": "DGTI"
       },
       {
         "id": "M13",
         "name": "Segunda evaluación integral del PITD",
         "phase": "2",
         "order": "120",
-        "archived": "Activo"
+        "archived": "Activo",
+        "assigned": "DGTI"
       },
       {
         "id": "M14",
         "name": "Creación del repositorio institucional de datos (FAIR)",
         "phase": "3",
         "order": "130",
-        "archived": "Activo"
+        "archived": "Activo",
+        "assigned": "SID"
       },
       {
         "id": "M15",
         "name": "Continuidad del plan de mejora, rediseño y diseño de procesos académico-administrativos y administrativos",
         "phase": "3",
         "order": "140",
-        "archived": "Activo"
+        "archived": "Activo",
+        "assigned": "DGTI"
       },
       {
         "id": "M16",
         "name": "Interoperabilidad con bases internas institucionales",
         "phase": "3",
         "order": "150",
-        "archived": "Activo"
+        "archived": "Activo",
+        "assigned": "DGTI"
       },
       {
         "id": "M17",
         "name": "Plataforma BI / dashboards ejecutivos",
         "phase": "3",
         "order": "160",
-        "archived": "Activo"
+        "archived": "Activo",
+        "assigned": "SID"
       },
       {
         "id": "M18",
         "name": "Eficiencia y diversificación financiera",
         "phase": "3",
         "order": "170",
-        "archived": "Activo"
+        "archived": "Activo",
+        "assigned": "DGTI"
       },
       {
         "id": "M19",
         "name": "Tercera evaluación integral del PITD",
         "phase": "3",
         "order": "180",
-        "archived": "Activo"
+        "archived": "Activo",
+        "assigned": "DGTI"
       },
       {
         "id": "M20",
         "name": "Ecosistema digital",
         "phase": "4",
         "order": "190",
-        "archived": "Activo"
+        "archived": "Activo",
+        "assigned": "SID"
       },
       {
         "id": "M21",
         "name": "UACJ como referente en gobernanza de datos",
         "phase": "4",
         "order": "200",
-        "archived": "Activo"
+        "archived": "Activo",
+        "assigned": "DGTI"
       },
       {
         "id": "M22",
         "name": "Entornos digitales académico y administrativo integrados",
         "phase": "4",
         "order": "210",
-        "archived": "Activo"
+        "archived": "Activo",
+        "assigned": "SDS"
       },
       {
         "id": "M23",
         "name": "Evaluación de cumplimiento de los 8 pilares de la Política",
         "phase": "4",
         "order": "220",
-        "archived": "Activo"
+        "archived": "Activo",
+        "assigned": "DGTI"
       },
       {
         "id": "M24",
         "name": "Indicadores institucionales cubiertos por datos propios",
         "phase": "4",
         "order": "230",
-        "archived": "Activo"
+        "archived": "Activo",
+        "assigned": "SID"
       },
       {
         "id": "M25",
         "name": "Cuarta evaluación integral del PITD",
         "phase": "4",
         "order": "240",
-        "archived": "Activo"
+        "archived": "Activo",
+        "assigned": "DGTI"
       }
     ],
     "indicadoresPlan": [
@@ -1960,7 +2102,8 @@
         "assumptions": "Las acciones de la meta cuentan con responsable, recursos y prioridad en el programa operativo anual.",
         "ocde": "Diseño digital",
         "dimension": "Gobernanza",
-        "objectives": "G"
+        "objectives": "G",
+        "evaluation": ""
       },
       {
         "id": "I2",
@@ -1981,7 +2124,8 @@
         "assumptions": "Las acciones de la meta cuentan con responsable, recursos y prioridad en el programa operativo anual.",
         "ocde": "Diseño digital",
         "dimension": "Estrategia",
-        "objectives": "8,1"
+        "objectives": "8,1",
+        "evaluation": ""
       },
       {
         "id": "I3",
@@ -2002,7 +2146,8 @@
         "assumptions": "Las acciones de la meta cuentan con responsable, recursos y prioridad en el programa operativo anual.",
         "ocde": "Sector basado en datos",
         "dimension": "Gobernanza",
-        "objectives": "3"
+        "objectives": "3",
+        "evaluation": ""
       },
       {
         "id": "I4",
@@ -2023,7 +2168,8 @@
         "assumptions": "Las acciones de la meta cuentan con responsable, recursos y prioridad en el programa operativo anual.",
         "ocde": "Sector basado en datos",
         "dimension": "Personas y cultura",
-        "objectives": "7"
+        "objectives": "7",
+        "evaluation": ""
       },
       {
         "id": "I5",
@@ -2044,7 +2190,8 @@
         "assumptions": "Las acciones de la meta cuentan con responsable, recursos y prioridad en el programa operativo anual.",
         "ocde": "Diseño digital",
         "dimension": "Estrategia",
-        "objectives": "8,G"
+        "objectives": "8,G",
+        "evaluation": ""
       },
       {
         "id": "I6",
@@ -2065,7 +2212,8 @@
         "assumptions": "Las acciones de la meta cuentan con responsable, recursos y prioridad en el programa operativo anual.",
         "ocde": "Sector basado en datos",
         "dimension": "Tecnología",
-        "objectives": "2,3"
+        "objectives": "2,3",
+        "evaluation": ""
       },
       {
         "id": "I7",
@@ -2086,7 +2234,8 @@
         "assumptions": "Las acciones de la meta cuentan con responsable, recursos y prioridad en el programa operativo anual.",
         "ocde": "Sector basado en datos",
         "dimension": "Tecnología",
-        "objectives": "8,3"
+        "objectives": "8,3",
+        "evaluation": ""
       },
       {
         "id": "I8",
@@ -2107,7 +2256,8 @@
         "assumptions": "Las acciones de la meta cuentan con responsable, recursos y prioridad en el programa operativo anual.",
         "ocde": "Diseño digital",
         "dimension": "Personas y cultura",
-        "objectives": "7"
+        "objectives": "7",
+        "evaluation": ""
       },
       {
         "id": "I9",
@@ -2128,7 +2278,8 @@
         "assumptions": "Las acciones de la meta cuentan con responsable, recursos y prioridad en el programa operativo anual.",
         "ocde": "Enfoque en las personas usuarias",
         "dimension": "Procedimientos",
-        "objectives": "1,2,5"
+        "objectives": "1,2,5",
+        "evaluation": ""
       },
       {
         "id": "I10",
@@ -2149,7 +2300,8 @@
         "assumptions": "Las acciones de la meta cuentan con responsable, recursos y prioridad en el programa operativo anual.",
         "ocde": "Gobierno como plataforma",
         "dimension": "Gobernanza",
-        "objectives": "6,4"
+        "objectives": "6,4",
+        "evaluation": ""
       },
       {
         "id": "I11",
@@ -2170,7 +2322,8 @@
         "assumptions": "Las acciones de la meta cuentan con responsable, recursos y prioridad en el programa operativo anual.",
         "ocde": "Sector basado en datos",
         "dimension": "Estrategia",
-        "objectives": "8,3"
+        "objectives": "8,3",
+        "evaluation": ""
       },
       {
         "id": "I12",
@@ -2191,7 +2344,8 @@
         "assumptions": "Las acciones de la meta cuentan con responsable, recursos y prioridad en el programa operativo anual.",
         "ocde": "Diseño digital",
         "dimension": "Estrategia",
-        "objectives": "8"
+        "objectives": "8",
+        "evaluation": ""
       },
       {
         "id": "I13",
@@ -2212,7 +2366,8 @@
         "assumptions": "Las acciones de la meta cuentan con responsable, recursos y prioridad en el programa operativo anual.",
         "ocde": "Diseño digital",
         "dimension": "Estrategia",
-        "objectives": "8"
+        "objectives": "8",
+        "evaluation": ""
       },
       {
         "id": "I14",
@@ -2233,7 +2388,8 @@
         "assumptions": "Las acciones de la meta cuentan con responsable, recursos y prioridad en el programa operativo anual.",
         "ocde": "Apertura por defecto",
         "dimension": "Tecnología",
-        "objectives": "3"
+        "objectives": "3",
+        "evaluation": ""
       },
       {
         "id": "I15",
@@ -2254,7 +2410,8 @@
         "assumptions": "Las acciones de la meta cuentan con responsable, recursos y prioridad en el programa operativo anual.",
         "ocde": "Enfoque en las personas usuarias",
         "dimension": "Procedimientos",
-        "objectives": "1,5"
+        "objectives": "1,5",
+        "evaluation": ""
       },
       {
         "id": "I16",
@@ -2275,7 +2432,8 @@
         "assumptions": "Las acciones de la meta cuentan con responsable, recursos y prioridad en el programa operativo anual.",
         "ocde": "Gobierno como plataforma",
         "dimension": "Tecnología",
-        "objectives": "6,2"
+        "objectives": "6,2",
+        "evaluation": ""
       },
       {
         "id": "I17",
@@ -2296,7 +2454,8 @@
         "assumptions": "Las acciones de la meta cuentan con responsable, recursos y prioridad en el programa operativo anual.",
         "ocde": "Sector basado en datos",
         "dimension": "Tecnología",
-        "objectives": "8"
+        "objectives": "8",
+        "evaluation": ""
       },
       {
         "id": "I18",
@@ -2317,7 +2476,8 @@
         "assumptions": "Las acciones de la meta cuentan con responsable, recursos y prioridad en el programa operativo anual.",
         "ocde": "Diseño digital",
         "dimension": "Estrategia",
-        "objectives": "8"
+        "objectives": "8",
+        "evaluation": ""
       },
       {
         "id": "I19",
@@ -2338,7 +2498,8 @@
         "assumptions": "Las acciones de la meta cuentan con responsable, recursos y prioridad en el programa operativo anual.",
         "ocde": "Diseño digital",
         "dimension": "Estrategia",
-        "objectives": "8"
+        "objectives": "8",
+        "evaluation": ""
       },
       {
         "id": "I20",
@@ -2359,7 +2520,8 @@
         "assumptions": "Las acciones de la meta cuentan con responsable, recursos y prioridad en el programa operativo anual.",
         "ocde": "Gobierno como plataforma",
         "dimension": "Estrategia",
-        "objectives": "8"
+        "objectives": "8",
+        "evaluation": ""
       },
       {
         "id": "I21",
@@ -2380,7 +2542,8 @@
         "assumptions": "Las acciones de la meta cuentan con responsable, recursos y prioridad en el programa operativo anual.",
         "ocde": "Sector basado en datos",
         "dimension": "Gobernanza",
-        "objectives": "3"
+        "objectives": "3",
+        "evaluation": ""
       },
       {
         "id": "I22",
@@ -2401,7 +2564,8 @@
         "assumptions": "Las acciones de la meta cuentan con responsable, recursos y prioridad en el programa operativo anual.",
         "ocde": "Enfoque en las personas usuarias",
         "dimension": "Tecnología",
-        "objectives": "5,4"
+        "objectives": "5,4",
+        "evaluation": ""
       },
       {
         "id": "I23",
@@ -2422,7 +2586,8 @@
         "assumptions": "Las acciones de la meta cuentan con responsable, recursos y prioridad en el programa operativo anual.",
         "ocde": "Diseño digital",
         "dimension": "Estrategia",
-        "objectives": "8"
+        "objectives": "8",
+        "evaluation": ""
       },
       {
         "id": "I24",
@@ -2443,7 +2608,8 @@
         "assumptions": "Las acciones de la meta cuentan con responsable, recursos y prioridad en el programa operativo anual.",
         "ocde": "Sector basado en datos",
         "dimension": "Gobernanza",
-        "objectives": "3"
+        "objectives": "3",
+        "evaluation": ""
       },
       {
         "id": "I25",
@@ -2464,7 +2630,8 @@
         "assumptions": "Las acciones de la meta cuentan con responsable, recursos y prioridad en el programa operativo anual.",
         "ocde": "Diseño digital",
         "dimension": "Estrategia",
-        "objectives": "8"
+        "objectives": "8",
+        "evaluation": ""
       }
     ],
     "accionesPlan": [
@@ -5045,7 +5212,8 @@
         "assumptions": "Las áreas académicas y administrativas participan en la innovación de sus procesos.",
         "ocde": "Diseño digital",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP1.1.2",
@@ -5066,7 +5234,8 @@
         "assumptions": "Las áreas académicas y administrativas participan en la innovación de sus procesos.",
         "ocde": "Diseño digital",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP1.1.3",
@@ -5087,7 +5256,8 @@
         "assumptions": "Las áreas académicas y administrativas participan en la innovación de sus procesos.",
         "ocde": "Diseño digital",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP1.2.1",
@@ -5108,7 +5278,8 @@
         "assumptions": "Las áreas académicas y administrativas participan en la innovación de sus procesos.",
         "ocde": "Diseño digital",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP1.2.2",
@@ -5129,7 +5300,8 @@
         "assumptions": "Las áreas académicas y administrativas participan en la innovación de sus procesos.",
         "ocde": "Diseño digital",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP1.2.3",
@@ -5150,7 +5322,8 @@
         "assumptions": "Las áreas académicas y administrativas participan en la innovación de sus procesos.",
         "ocde": "Diseño digital",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP1.3.1",
@@ -5171,7 +5344,8 @@
         "assumptions": "Las áreas académicas y administrativas participan en la innovación de sus procesos.",
         "ocde": "Diseño digital",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP1.3.2",
@@ -5192,7 +5366,8 @@
         "assumptions": "Las áreas académicas y administrativas participan en la innovación de sus procesos.",
         "ocde": "Diseño digital",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP1.4.1",
@@ -5213,7 +5388,8 @@
         "assumptions": "Las áreas académicas y administrativas participan en la innovación de sus procesos.",
         "ocde": "Diseño digital",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP1.4.2",
@@ -5234,7 +5410,8 @@
         "assumptions": "Las áreas académicas y administrativas participan en la innovación de sus procesos.",
         "ocde": "Diseño digital",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP2.1.1",
@@ -5255,7 +5432,8 @@
         "assumptions": "Hay disponibilidad presupuestal y de proveedores para la infraestructura.",
         "ocde": "Gobierno como plataforma",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP2.1.2",
@@ -5276,7 +5454,8 @@
         "assumptions": "Hay disponibilidad presupuestal y de proveedores para la infraestructura.",
         "ocde": "Gobierno como plataforma",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP2.2.1",
@@ -5297,7 +5476,8 @@
         "assumptions": "Hay disponibilidad presupuestal y de proveedores para la infraestructura.",
         "ocde": "Gobierno como plataforma",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP2.2.2",
@@ -5318,7 +5498,8 @@
         "assumptions": "Hay disponibilidad presupuestal y de proveedores para la infraestructura.",
         "ocde": "Gobierno como plataforma",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP2.3.1",
@@ -5339,7 +5520,8 @@
         "assumptions": "Hay disponibilidad presupuestal y de proveedores para la infraestructura.",
         "ocde": "Gobierno como plataforma",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP2.3.2",
@@ -5360,7 +5542,8 @@
         "assumptions": "Hay disponibilidad presupuestal y de proveedores para la infraestructura.",
         "ocde": "Gobierno como plataforma",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP3.1.1",
@@ -5381,7 +5564,8 @@
         "assumptions": "Las áreas usuarias participan en el desarrollo y la adopción de las soluciones.",
         "ocde": "Gobierno como plataforma",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP3.1.2",
@@ -5402,7 +5586,8 @@
         "assumptions": "Las áreas usuarias participan en el desarrollo y la adopción de las soluciones.",
         "ocde": "Gobierno como plataforma",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP3.1.3",
@@ -5423,7 +5608,8 @@
         "assumptions": "Las áreas usuarias participan en el desarrollo y la adopción de las soluciones.",
         "ocde": "Gobierno como plataforma",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP3.1.4",
@@ -5444,7 +5630,8 @@
         "assumptions": "Las áreas usuarias participan en el desarrollo y la adopción de las soluciones.",
         "ocde": "Gobierno como plataforma",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP3.2.1",
@@ -5465,7 +5652,8 @@
         "assumptions": "Las áreas usuarias participan en el desarrollo y la adopción de las soluciones.",
         "ocde": "Gobierno como plataforma",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP3.2.2",
@@ -5486,7 +5674,8 @@
         "assumptions": "Las áreas usuarias participan en el desarrollo y la adopción de las soluciones.",
         "ocde": "Gobierno como plataforma",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP3.2.3",
@@ -5507,7 +5696,8 @@
         "assumptions": "Las áreas usuarias participan en el desarrollo y la adopción de las soluciones.",
         "ocde": "Gobierno como plataforma",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP4.1.1",
@@ -5528,7 +5718,8 @@
         "assumptions": "La comunidad de investigación adopta las herramientas y los repositorios.",
         "ocde": "Gobierno como plataforma",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP4.1.2",
@@ -5549,7 +5740,8 @@
         "assumptions": "La comunidad de investigación adopta las herramientas y los repositorios.",
         "ocde": "Gobierno como plataforma",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP4.2.1",
@@ -5570,7 +5762,8 @@
         "assumptions": "La comunidad de investigación adopta las herramientas y los repositorios.",
         "ocde": "Apertura por defecto",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP4.2.2",
@@ -5591,7 +5784,8 @@
         "assumptions": "La comunidad de investigación adopta las herramientas y los repositorios.",
         "ocde": "Apertura por defecto",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP4.3.1",
@@ -5612,7 +5806,8 @@
         "assumptions": "La comunidad de investigación adopta las herramientas y los repositorios.",
         "ocde": "Gobierno como plataforma",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP4.3.2",
@@ -5633,7 +5828,8 @@
         "assumptions": "La comunidad de investigación adopta las herramientas y los repositorios.",
         "ocde": "Gobierno como plataforma",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP4.4.1",
@@ -5654,7 +5850,8 @@
         "assumptions": "La comunidad de investigación adopta las herramientas y los repositorios.",
         "ocde": "Sector basado en datos",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP4.4.2",
@@ -5675,7 +5872,8 @@
         "assumptions": "La comunidad de investigación adopta las herramientas y los repositorios.",
         "ocde": "Sector basado en datos",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP5.1.1",
@@ -5696,7 +5894,8 @@
         "assumptions": "Las áreas responsables de los datos cumplen las reglas de gobierno y seguridad.",
         "ocde": "Sector basado en datos",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP5.1.2",
@@ -5717,7 +5916,8 @@
         "assumptions": "Las áreas responsables de los datos cumplen las reglas de gobierno y seguridad.",
         "ocde": "Sector basado en datos",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP5.2.1",
@@ -5738,7 +5938,8 @@
         "assumptions": "Las áreas responsables de los datos cumplen las reglas de gobierno y seguridad.",
         "ocde": "Gobierno como plataforma",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP5.2.2",
@@ -5759,7 +5960,8 @@
         "assumptions": "Las áreas responsables de los datos cumplen las reglas de gobierno y seguridad.",
         "ocde": "Gobierno como plataforma",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP6.1.1",
@@ -5780,7 +5982,8 @@
         "assumptions": "Las dependencias liberan tiempo de su personal para la formación.",
         "ocde": "Diseño digital",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP6.1.2",
@@ -5801,7 +6004,8 @@
         "assumptions": "Las dependencias liberan tiempo de su personal para la formación.",
         "ocde": "Diseño digital",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP6.2.1",
@@ -5822,7 +6026,8 @@
         "assumptions": "Las dependencias liberan tiempo de su personal para la formación.",
         "ocde": "Diseño digital",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP6.2.2",
@@ -5843,7 +6048,8 @@
         "assumptions": "Las dependencias liberan tiempo de su personal para la formación.",
         "ocde": "Diseño digital",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP7.1.1",
@@ -5864,7 +6070,8 @@
         "assumptions": "Se dispone de información de consumo energético y de residuos electrónicos.",
         "ocde": "Diseño digital",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP7.1.2",
@@ -5885,7 +6092,8 @@
         "assumptions": "Se dispone de información de consumo energético y de residuos electrónicos.",
         "ocde": "Diseño digital",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP7.2.1",
@@ -5906,7 +6114,8 @@
         "assumptions": "Se dispone de información de consumo energético y de residuos electrónicos.",
         "ocde": "Diseño digital",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP7.2.2",
@@ -5927,7 +6136,8 @@
         "assumptions": "Se dispone de información de consumo energético y de residuos electrónicos.",
         "ocde": "Diseño digital",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP7.2.3",
@@ -5948,7 +6158,8 @@
         "assumptions": "Se dispone de información de consumo energético y de residuos electrónicos.",
         "ocde": "Diseño digital",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP8.1.1",
@@ -5969,7 +6180,8 @@
         "assumptions": "La asignación presupuestal se mantiene en el ejercicio.",
         "ocde": "Diseño digital",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP8.2.1",
@@ -5990,7 +6202,8 @@
         "assumptions": "La asignación presupuestal se mantiene en el ejercicio.",
         "ocde": "Diseño digital",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       },
       {
         "id": "IP8.3.1",
@@ -6011,7 +6224,8 @@
         "assumptions": "La asignación presupuestal se mantiene en el ejercicio.",
         "ocde": "Apertura por defecto",
         "dimension": "",
-        "objectives": ""
+        "objectives": "",
+        "evaluation": ""
       }
     ],
     "accionesPolitica": [
@@ -8801,7 +9015,8 @@
         "period": "Por entrega; ejercicio anual",
         "purpose": "Inventario validado de los procedimientos institucionales de cada unidad responsable, con su prioridad y las herramientas con que operan. Las secciones de datos, evaluación, preguntas y acuerdos se solicitan en la siguiente entrega.",
         "sections": "[\n  {\n    \"n\": \"Avance de la captura\",\n    \"fase\": 1,\n    \"campos\": [\n      {\n        \"k\": \"formatos\",\n        \"n\": \"Formatos disponibles\",\n        \"u\": \"num\"\n      },\n      {\n        \"k\": \"completos\",\n        \"n\": \"Formatos completos\",\n        \"u\": \"num\"\n      },\n      {\n        \"k\": \"avance_prom\",\n        \"n\": \"Avance promedio de captura\",\n        \"u\": \"pct\"\n      },\n      {\n        \"k\": \"completos_pct\",\n        \"n\": \"Formatos completos\",\n        \"u\": \"pct\",\n        \"ratio\": [\n          [\n            \"completos\"\n          ],\n          [\n            \"formatos\"\n          ]\n        ]\n      }\n    ]\n  },\n  {\n    \"n\": \"Identificación general\",\n    \"fase\": 1,\n    \"campos\": [\n      {\n        \"k\": \"procs\",\n        \"n\": \"Procedimientos validados (vigentes o por ajustar)\",\n        \"u\": \"num\"\n      },\n      {\n        \"k\": \"procs_prior\",\n        \"n\": \"Procedimientos con prioridad asignada\",\n        \"u\": \"num\"\n      },\n      {\n        \"k\": \"procs_alta\",\n        \"n\": \"Procedimientos de prioridad alta o muy alta\",\n        \"u\": \"num\"\n      },\n      {\n        \"k\": \"prior_pct\",\n        \"n\": \"Procedimientos priorizados\",\n        \"u\": \"pct\",\n        \"ratio\": [\n          [\n            \"procs_prior\"\n          ],\n          [\n            \"procs\"\n          ]\n        ]\n      }\n    ]\n  },\n  {\n    \"n\": \"Sistemas y herramientas\",\n    \"fase\": 1,\n    \"campos\": [\n      {\n        \"k\": \"herr\",\n        \"n\": \"Herramientas registradas\",\n        \"u\": \"num\"\n      },\n      {\n        \"k\": \"herr_ok\",\n        \"n\": \"Funciona\",\n        \"u\": \"num\"\n      },\n      {\n        \"k\": \"herr_fallas\",\n        \"n\": \"Funciona con fallas\",\n        \"u\": \"num\"\n      },\n      {\n        \"k\": \"herr_no\",\n        \"n\": \"No funciona\",\n        \"u\": \"num\"\n      },\n      {\n        \"k\": \"herr_ok_pct\",\n        \"n\": \"Herramientas que funcionan\",\n        \"u\": \"pct\",\n        \"ratio\": [\n          [\n            \"herr_ok\"\n          ],\n          [\n            \"herr\"\n          ]\n        ]\n      }\n    ]\n  },\n  {\n    \"n\": \"Secciones posteriores\",\n    \"fase\": 2,\n    \"campos\": [\n      {\n        \"k\": \"procs_datos\",\n        \"n\": \"Procedimientos con datos de origen registrados\",\n        \"u\": \"num\"\n      },\n      {\n        \"k\": \"desemp\",\n        \"n\": \"Índice de desempeño (evaluación, 1 a 5)\",\n        \"u\": \"esc\"\n      },\n      {\n        \"k\": \"madurez\",\n        \"n\": \"Índice de madurez (preguntas generales)\",\n        \"u\": \"pct\"\n      },\n      {\n        \"k\": \"acuerdos\",\n        \"n\": \"Acuerdos con fecha vencida\",\n        \"u\": \"num\"\n      },\n      {\n        \"k\": \"acuerdos_ok\",\n        \"n\": \"Acuerdos cumplidos a su fecha\",\n        \"u\": \"num\"\n      },\n      {\n        \"k\": \"datos_pct\",\n        \"n\": \"Procedimientos con datos identificados\",\n        \"u\": \"pct\",\n        \"ratio\": [\n          [\n            \"procs_datos\"\n          ],\n          [\n            \"procs\"\n          ]\n        ]\n      },\n      {\n        \"k\": \"acuerdos_pct\",\n        \"n\": \"Acuerdos cumplidos\",\n        \"u\": \"pct\",\n        \"ratio\": [\n          [\n            \"acuerdos_ok\"\n          ],\n          [\n            \"acuerdos\"\n          ]\n        ]\n      }\n    ]\n  }\n]",
-        "kpis": "avance_prom,formatos,completos,procs_alta"
+        "kpis": "avance_prom,formatos,completos,procs_alta",
+        "assigned": "SID"
       },
       {
         "id": "DCD",
@@ -8812,7 +9027,8 @@
         "period": "Anual; seguimiento por dependencia durante la aplicación",
         "purpose": "Autoevaluación del personal por bloque y herramienta. Mide el nivel de dominio percibido (Inicial, Básico, Intermedio, Avanzado), no el desempeño comprobado.",
         "sections": "[\n  {\n    \"n\": \"Avance por dependencia\",\n    \"fase\": 1,\n    \"campos\": [\n      {\n        \"k\": \"pob\",\n        \"n\": \"Personas que deben responder\",\n        \"u\": \"num\"\n      },\n      {\n        \"k\": \"fin\",\n        \"n\": \"Encuestas finalizadas\",\n        \"u\": \"num\"\n      },\n      {\n        \"k\": \"curso\",\n        \"n\": \"Encuestas en curso\",\n        \"u\": \"num\"\n      },\n      {\n        \"k\": \"sinini\",\n        \"n\": \"Personas sin iniciar\",\n        \"u\": \"num\"\n      },\n      {\n        \"k\": \"avance\",\n        \"n\": \"Porcentaje de avance\",\n        \"u\": \"pct\",\n        \"ratio\": [\n          [\n            \"fin\"\n          ],\n          [\n            \"pob\"\n          ]\n        ]\n      }\n    ]\n  },\n  {\n    \"n\": \"Resultados generales\",\n    \"fase\": 1,\n    \"campos\": [\n      {\n        \"k\": \"indice\",\n        \"n\": \"Índice global\",\n        \"u\": \"pct\"\n      },\n      {\n        \"k\": \"unidades\",\n        \"n\": \"Unidades participantes\",\n        \"u\": \"num\"\n      },\n      {\n        \"k\": \"n_ini\",\n        \"n\": \"Nivel Inicial (personas)\",\n        \"u\": \"num\"\n      },\n      {\n        \"k\": \"n_bas\",\n        \"n\": \"Nivel Básico (personas)\",\n        \"u\": \"num\"\n      },\n      {\n        \"k\": \"n_int\",\n        \"n\": \"Nivel Intermedio (personas)\",\n        \"u\": \"num\"\n      },\n      {\n        \"k\": \"n_ava\",\n        \"n\": \"Nivel Avanzado (personas)\",\n        \"u\": \"num\"\n      },\n      {\n        \"k\": \"intava\",\n        \"n\": \"Intermedio o Avanzado\",\n        \"u\": \"pct\",\n        \"ratio\": [\n          [\n            \"n_int\",\n            \"n_ava\"\n          ],\n          [\n            \"n_ini\",\n            \"n_bas\",\n            \"n_int\",\n            \"n_ava\"\n          ]\n        ]\n      },\n      {\n        \"k\": \"avz\",\n        \"n\": \"Avanzado\",\n        \"u\": \"pct\",\n        \"ratio\": [\n          [\n            \"n_ava\"\n          ],\n          [\n            \"n_ini\",\n            \"n_bas\",\n            \"n_int\",\n            \"n_ava\"\n          ]\n        ]\n      }\n    ]\n  },\n  {\n    \"n\": \"Resultados por bloque\",\n    \"fase\": 1,\n    \"campos\": [\n      {\n        \"k\": \"b_m365\",\n        \"n\": \"Microsoft 365\",\n        \"u\": \"pct\"\n      },\n      {\n        \"k\": \"b_ciber\",\n        \"n\": \"Ciberseguridad\",\n        \"u\": \"pct\"\n      },\n      {\n        \"k\": \"b_gob\",\n        \"n\": \"Gobernanza de datos\",\n        \"u\": \"pct\"\n      },\n      {\n        \"k\": \"b_sii\",\n        \"n\": \"Sistema Integral de Información\",\n        \"u\": \"pct\"\n      },\n      {\n        \"k\": \"b_ia\",\n        \"n\": \"Inteligencia artificial\",\n        \"u\": \"pct\"\n      }\n    ]\n  }\n]",
-        "kpis": "indice,avance,fin,unidades"
+        "kpis": "indice,avance,fin,unidades",
+        "assigned": "STE"
       },
       {
         "id": "MIS",
@@ -8823,7 +9039,8 @@
         "period": "Por definir al validarse",
         "purpose": "Madurez de infraestructura, ciberseguridad y seguridad de la información. Sus metas e indicadores quedan como propuesta hasta que el instrumento se valide.",
         "sections": "[]",
-        "kpis": ""
+        "kpis": "",
+        "assigned": "SOR"
       },
       {
         "id": "MDS",
@@ -8834,7 +9051,8 @@
         "period": "Por definir al validarse",
         "purpose": "Madurez de los pilares 7 y 8 de la Política. Sus metas e indicadores quedan como propuesta hasta que el instrumento se valide.",
         "sections": "[]",
-        "kpis": ""
+        "kpis": "",
+        "assigned": "SOR"
       }
     ],
     "unidades": [

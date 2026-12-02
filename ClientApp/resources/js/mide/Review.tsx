@@ -1,19 +1,21 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { matches, states, type Rows, type Row, type Schema } from './catalog';
 import Indicator, { StatusField, type EditorAccess } from './Indicator';
 import Summary from './Summary';
+import { Responsible } from './AdminFields';
 import CatalogEditor from './CatalogEditor';
 import { targets } from './CatalogTable';
 
 export default function Review({
     rows,
+    modified,
     schema,
     canEdit,
     busy,
     error,
     commit,
     clear,
-}: EditorAccess & { rows: Rows; schema: Schema; clear: () => void }) {
+}: EditorAccess & { rows: Rows; modified: Record<string, string[]>; schema: Schema; clear: () => void }) {
     const [scope, setScope] = useState(rows.fases.find((f) => f.focus === 'Sí')?.id || rows.fases[0].id);
     const [area, setArea] = useState(''),
         [query, setQuery] = useState('');
@@ -47,8 +49,9 @@ export default function Review({
         <div className="mide-review">
             <Summary rows={rows} />
             <p className="mide-note">
-                Revisa cada <b>indicador</b> y sus <b>acciones</b>. Los pesos reflejan la importancia de cada acción y deben sumar 100
-                %. <b>En validación</b> retira el elemento de los avances sin borrarlo.
+                Ratifica cada <b>indicador</b> y sus <b>acciones</b>. Revisa también los pesos: deben reflejar la importancia de cada
+                acción y sumar 100 %. <b>En validación</b> retira el elemento de los avances sin borrarlo. Los cambios se guardan al
+                momento y quedan en la bitácora.
             </p>
             <div className="mide-filters">
                 <select aria-label="Alcance" value={scope} onChange={(e) => setScope(e.target.value)}>
@@ -61,19 +64,23 @@ export default function Review({
                 </select>
                 <select aria-label="Área" value={area} onChange={(e) => setArea(e.target.value)}>
                     <option value="">Todas las áreas</option>
-                    {rows.unidades.map((u) => (
-                        <option value={u.id} key={u.id}>
-                            {u.id} · {u.name}
-                        </option>
-                    ))}
+                    {['DGTI', 'SOR', 'STE', 'SDS', 'SID']
+                        .map((id) => ({ id, name: rows.unidades.find((u) => u.id === id)?.name || id }))
+                        .map((u) => (
+                            <option value={u.id} key={u.id}>
+                                {u.id === 'DGTI' ? 'Dirección General (gestión transversal)' : u.id + ' · ' + u.name}
+                            </option>
+                        ))}
                 </select>
-                <input
-                    type="search"
-                    aria-label="Buscar indicador o acción"
-                    placeholder="Buscar indicador o acción"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                />
+                {!canEdit && (
+                    <input
+                        type="search"
+                        aria-label="Buscar indicador o acción"
+                        placeholder="Buscar indicador o acción"
+                        value={query}
+                        onChange={(e) => setQuery(e.target.value)}
+                    />
+                )}
             </div>
             <div className="mide-panel mide-counts">
                 <div>
@@ -83,157 +90,139 @@ export default function Review({
                         {actions.filter((a) => a.state === 'Ratificado').length}/{actions.length} ratificados
                     </small>
                 </div>
-                <div className="mide-status-bar" aria-hidden="true">
+                <div className="mide-status-bar" role="img" aria-label={states.map((s, i) => s + ': ' + totals[i]).join(', ')}>
                     {totals.map((n, i) => (
-                        <i key={states[i]} data-state={states[i]} style={{ flexGrow: n }} />
-                    ))}
-                </div>
-                <div className="mide-legend">
-                    {states.map((s, i) => (
-                        <span key={s}>
-                            <i aria-hidden="true" data-state={s} />
-                            {s} <b>{totals[i]}</b>
-                        </span>
+                        <i key={states[i]} title={states[i] + ': ' + n} data-state={states[i]} style={{ flexGrow: n }} />
                     ))}
                 </div>
             </div>
-            {filtered.map((i) => {
+            {filtered.map((i, index) => {
+                const pillar = policy ? parents.find((r) => r.id === i.parent)?.pillar : null;
+                const heading = pillar && (!index || pillar !== parents.find((r) => r.id === filtered[index - 1].parent)?.pillar);
                 const children = actions.filter((a) => a.parent === i.id && (!area || a.areas.split(',').includes(area)));
                 return (
-                    <section className="mide-panel mide-indicator" key={i.id} data-indicator={i.id}>
-                        <header>
-                            <div>
-                                <small>
-                                    {policy ? 'Lineamiento' : 'Meta'} {i.parent} · {parents.find((p) => p.id === i.parent)?.name}
-                                </small>
-                                <h2>
-                                    {i.id} {i.name}
-                                </h2>
-                                <div className="mide-areas">
-                                    Responsable{' '}
-                                    {['DGTI', 'SOR', 'STE', 'SDS', 'SID'].map((areaKey) => {
-                                        const assigned = i.areas.split(',').filter(Boolean),
-                                            selected = assigned.includes(areaKey);
-                                        return canEdit ? (
-                                            <button
-                                                key={areaKey}
-                                                disabled={busy}
-                                                aria-label={'Responsable ' + areaKey + ' de ' + i.id}
-                                                aria-pressed={selected}
-                                                onClick={() => {
-                                                    void commit({
-                                                        operation: 'save',
-                                                        table,
-                                                        id: i.id,
-                                                        row: {
-                                                            ...i,
-                                                            areas: (selected
-                                                                ? assigned.filter((k) => k !== areaKey)
-                                                                : [...assigned, areaKey]
-                                                            ).join(','),
-                                                        },
-                                                    });
-                                                }}
-                                            >
-                                                {areaKey === 'DGTI' ? 'Dir.' : areaKey}
-                                            </button>
-                                        ) : selected ? (
-                                            <b key={areaKey}>{areaKey}</b>
-                                        ) : null;
-                                    })}
-                                </div>
-                            </div>
-                            <div className="mide-row-actions">
-                                {canEdit ? (
-                                    <StatusField
-                                        label={'Estado de ' + i.id}
-                                        value={i.state}
-                                        change={(s) => update(i, s)}
-                                        disabled={busy}
-                                    />
-                                ) : (
-                                    <span>{i.state}</span>
-                                )}
-                                {canEdit && (
-                                    <button disabled={busy} onClick={() => void commit({ operation: 'bulk', table, id: i.id, area })}>
-                                        Ratificar indicador y acciones
-                                    </button>
-                                )}
-                                <button
-                                    onClick={() => {
-                                        clear();
-                                        setOpened(i);
-                                    }}
-                                >
-                                    Pesos y acciones
-                                </button>
-                            </div>
-                        </header>
-                        {children.length ? (
-                            <div className="mide-table-scroll" tabIndex={0} role="region" aria-label={'Acciones de ' + i.id}>
-                                <table>
-                                    <tbody>
-                                        {children.map((a) => (
-                                            <tr key={a.id}>
-                                                <td>
-                                                    <b>{a.id}</b>
-                                                </td>
-                                                <td>
-                                                    {a.name}
-                                                    <div className="mide-tags">
-                                                        {a.areas
-                                                            .split(',')
-                                                            .filter(Boolean)
-                                                            .map((k) => (
-                                                                <span key={k}>{k === 'DGTI' ? 'Dirección' : k}</span>
-                                                            ))}
-                                                        {a.instrument && <span>Automático</span>}
-                                                    </div>
-                                                </td>
-                                                <td>
-                                                    {a.state === 'En validación' ? '—' : a.weight + ' %'}
-                                                    <small>peso</small>
-                                                </td>
-                                                <td>
-                                                    <div className="mide-years">
-                                                        {targets(a)
-                                                            ? targets(a)
-                                                                  .split(' · ')
-                                                                  .map((t) => <span key={t}>{t}</span>)
-                                                            : 'Metas por definir'}
-                                                    </div>
-                                                </td>
-                                                <td>
-                                                    <div className="mide-row-actions">
-                                                        {canEdit ? (
-                                                            <StatusField
-                                                                label={'Estado de ' + a.id}
-                                                                value={a.state}
-                                                                change={(s) => update(i, s, a)}
-                                                                disabled={busy}
-                                                            />
-                                                        ) : (
-                                                            a.state
-                                                        )}
-                                                        <button
-                                                            onClick={() => {
-                                                                clear();
-                                                                setAction(a);
-                                                            }}
-                                                        >
-                                                            {canEdit ? 'Editar' : 'Consultar'}
-                                                        </button>
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        ) : (
-                            <p>Sin acciones.</p>
+                    <Fragment key={i.id}>
+                        {heading && (
+                            <h3 className="admin-mini">
+                                {pillar} · {rows.pilares.find((r) => r.id === pillar)?.name}
+                            </h3>
                         )}
-                    </section>
+                        <section className="mide-panel mide-indicator" data-indicator={i.id}>
+                            <header>
+                                <div>
+                                    <small>
+                                        {policy ? 'Lineamiento' : 'Meta'} {i.parent} · {parents.find((p) => p.id === i.parent)?.name}
+                                    </small>
+                                    <h2>
+                                        {i.id} {i.name}
+                                    </h2>
+                                    <div className="mide-areas">
+                                        Responsable{' '}
+                                        <Responsible
+                                            table={table}
+                                            row={i}
+                                            rows={rows}
+                                            canEdit={canEdit}
+                                            busy={busy}
+                                            commit={commit}
+                                        />
+                                    </div>
+                                </div>
+                                <div className="mide-row-actions">
+                                    {canEdit ? (
+                                        <StatusField
+                                            label={'Estado de ' + i.id}
+                                            value={i.state}
+                                            change={(s) => update(i, s)}
+                                            disabled={busy}
+                                        />
+                                    ) : (
+                                        <span>{i.state}</span>
+                                    )}
+                                    {canEdit && (
+                                        <button
+                                            disabled={busy}
+                                            onClick={() => void commit({ operation: 'bulk', table, id: i.id, area })}
+                                        >
+                                            Ratificar indicador y acciones
+                                        </button>
+                                    )}
+                                    <button
+                                        onClick={() => {
+                                            clear();
+                                            setOpened(i);
+                                        }}
+                                    >
+                                        Pesos y acciones
+                                    </button>
+                                </div>
+                            </header>
+                            {children.length ? (
+                                <div className="mide-table-scroll" tabIndex={0} role="region" aria-label={'Acciones de ' + i.id}>
+                                    <table>
+                                        <tbody>
+                                            {children.map((a) => (
+                                                <tr key={a.id}>
+                                                    <td>
+                                                        <b>{a.id}</b>
+                                                    </td>
+                                                    <td>
+                                                        {a.name}
+                                                        <div className="mide-tags">
+                                                            {a.areas
+                                                                .split(',')
+                                                                .filter(Boolean)
+                                                                .map((k) => (
+                                                                    <span key={k}>{k === 'DGTI' ? 'Dirección' : k}</span>
+                                                                ))}
+                                                            {a.instrument && <span>Automático</span>}
+                                                        </div>
+                                                    </td>
+                                                    <td>
+                                                        {a.state === 'En validación' ? '—' : a.weight + ' %'}
+                                                        <small>peso</small>
+                                                    </td>
+                                                    <td>
+                                                        <div className="mide-years">
+                                                            {targets(a)
+                                                                ? targets(a)
+                                                                      .split(' · ')
+                                                                      .map((t) => <span key={t}>{t}</span>)
+                                                                : 'Metas por definir'}
+                                                        </div>
+                                                    </td>
+                                                    <td>
+                                                        <div className="mide-row-actions">
+                                                            {canEdit ? (
+                                                                <StatusField
+                                                                    label={'Estado de ' + a.id}
+                                                                    value={a.state}
+                                                                    change={(s) => update(i, s, a)}
+                                                                    disabled={busy}
+                                                                />
+                                                            ) : (
+                                                                a.state
+                                                            )}
+                                                            <button
+                                                                onClick={() => {
+                                                                    clear();
+                                                                    setAction(a);
+                                                                }}
+                                                            >
+                                                                {canEdit ? 'Editar' : 'Consultar'}
+                                                            </button>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            ) : (
+                                <p>Sin acciones.</p>
+                            )}
+                        </section>
+                    </Fragment>
                 );
             })}
             {!filtered.length && <p>No se encontraron indicadores.</p>}
@@ -253,6 +242,7 @@ export default function Review({
             )}
             {action && (
                 <CatalogEditor
+                    modified={modified}
                     record={action}
                     onClose={() => setAction(null)}
                     name={'acciones' + suffix}

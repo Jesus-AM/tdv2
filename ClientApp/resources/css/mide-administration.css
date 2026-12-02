@@ -1,0 +1,590 @@
+.mide-admin {
+    font-size: 14px;
+}
+.mide-admin .mide-tabs > div {
+    display: grid;
+    grid-template-columns: minmax(185px, 240px) minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+}
+.mide-admin .mide-tab-buttons {
+    gap: 0;
+}
+.mide-admin .mide-tab-buttons button {
+    padding: 9px 12px;
+}
+@media (min-width: 1100px) and (max-width: 1366px) {
+    .mide-admin .mide-tabs > div {
+        grid-template-columns: minmax(175px, 21%) minmax(0, 1fr);
+    }
+    .mide-admin .mide-tab-buttons {
+        flex-wrap: nowrap;
+    }
+    .mide-admin .mide-tab-buttons button {
+        padding-inline: 5px;
+    }
+}
+.mide-admin .mide-content {
+    min-width: 0;
+}
+.mide-admin .admin-totals,
+.mide-admin .mide-note {
+    color: #213455;
+    background: #f6f7f9;
+    font-size: 13px;
+}
+.mide-admin .admin-totals {
+    padding: 8px 12px;
+    border-radius: 8px;
+    margin: 0 0 10px;
+}
+.mide-admin .mide-note {
+    border-left: 4px solid #f0bd10;
+    padding: 10px 14px;
+    border-radius: 0 8px 8px 0;
+    margin: 0 0 16px;
+}
+.mide-admin .mide-summary + .mide-note {
+    margin-top: 16px;
+}
+.mide-admin .mide-panel {
+    padding: 20px;
+}
+.mide-admin .admin-block {
+    margin: 0 0 16px;
+}
+.mide-admin .mide-table-scroll {
+    min-width: 0;
+    max-width: 100%;
+    background: white;
+}
+.mide-admin :is(.mide-table-scroll td, .mide-table-scroll th),
+.admin-record-dialog .mide-table-scroll td {
+    font-size: 13px;
+    line-height: 1.5;
+    padding: 9px 12px;
+}
+.mide-admin .mide-summary td:first-child {
+    min-width: 90px;
+}
+.mide-admin .mide-summary .mide-table-scroll :is(td, th) {
+    padding: 9px 8px;
+}
+.mide-admin .mide-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.mide-admin td small {
+    font-size: 12px;
+    margin: 2px 0;
+    color: var(--mide-muted);
+}
+.admin-two,
+.admin-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+.admin-two:has(+ section) {
+    margin-bottom: 16px;
+}
+.admin-block .admin-two {
+    align-items: start;
+}
+.mide-admin .admin-sub,
+.admin-record-dialog .admin-sub,
+.admin-weight-dialog .MuiDialogContent-root > p {
+    font-size: 13px;
+    color: var(--mide-muted);
+    margin: 0 0 10px;
+}
+.mide-admin .admin-wh,
+.mide-admin .admin-tools,
+.mide-admin .admin-meta,
+.mide-admin .admin-checks,
+.admin-record-dialog .admin-checks {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.mide-admin .admin-wh {
+    justify-content: space-between;
+    margin-bottom: 8px;
+}
+.admin-wh small,
+.admin-block h2 small {
+    font-size: 13px;
+    font-weight: 500;
+}
+.mide-admin .admin-tools {
+    margin: 0 0 10px;
+}
+.mide-admin .below {
+    margin: 12px 0 0;
+}
+.admin-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    margin: 8px 0;
+    font-size: 13px;
+    font-weight: 600;
+}
+.admin-field .admin-value {
+    white-space: pre-wrap;
+    font-weight: 400;
+}
+.admin-record-dialog .admin-field {
+    margin: 0;
+}
+.admin-form-grid {
+    gap: 12px 16px;
+}
+.admin-form-grid > .full {
+    grid-column: 1/-1;
+}
+.admin-auto {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+    gap: 12px;
+    align-items: end;
+}
+.admin-widget {
+    display: grid;
+    grid-template-columns: 60px 1fr auto;
+    gap: 10px;
+    align-items: center;
+    border-bottom: 1px solid #dadada;
+    padding: 6px;
+}
+.admin-phase {
+    border-top: 1px solid #dadada;
+    padding: 8px 0;
+}
+.admin-phase-head {
+    display: grid;
+    grid-template-columns: 70px 1fr 1fr auto;
+    gap: 10px;
+    align-items: end;
+}
+.mide-admin .mide-panel .admin-mini {
+    font-size: 12px;
+    text-transform: uppercase;
+    color: var(--mide-muted);
+    margin: 12px 0 4px;
+}
+.mide-admin .mide-panel h2 {
+    font-size: 16px;
+}
+.mide-admin .mide-content button,
+.admin-record-dialog button,
+.admin-weight-dialog button {
+    font-weight: 600;
+    font-size: 13.5px;
+    line-height: 1.5;
+    font-family: inherit;
+    color: #213455;
+    background: #fff;
+    border: 1px solid #dadada;
+    border-radius: 7px;
+    padding: 7px 12px;
+    cursor: pointer;
+}
+.mide-admin .mide-content button:disabled {
+    cursor: default;
+}
+.mide-admin .mide-content button.mide-primary,
+.admin-record-dialog button.mide-primary,
+.admin-weight-dialog button.mide-primary {
+    color: #fff;
+    background: #213455;
+    border-color: #213455;
+}
+.mide-admin .mide-content .mide-table-scroll button,
+.mide-admin .admin-goal button {
+    padding: 4px 8px;
+    font-size: 12px;
+}
+.mide-admin .mide-content .admin-link {
+    border: 0;
+    background: transparent;
+    text-decoration: underline;
+    text-align: left;
+    padding: 2px;
+    font-weight: 600;
+    color: #24518a;
+}
+.mide-admin .mide-content .admin-chip,
+.mide-admin .admin-chip {
+    display: inline-block;
+    font-size: 11.5px;
+    background: #f0f2f6;
+    border: 1px solid #dadada;
+    border-radius: 5px;
+    margin: 1px;
+    padding: 2px 5px;
+}
+.admin-key-tag {
+    background: #213455;
+    color: white;
+    border-radius: 5px;
+    padding: 3px 8px;
+    text-align: center;
+    align-self: start;
+}
+.admin-tag {
+    display: inline-block;
+    white-space: nowrap;
+    background: #eceef2;
+    font-size: 11.5px;
+    border-radius: 5px;
+    padding: 2px 6px;
+    font-weight: 600;
+}
+.admin-tag[data-value='En producción'],
+.admin-tag[data-value='Ratificado'] {
+    background: #dfede4;
+    color: #246344;
+}
+.admin-tag[data-value='Modificado'],
+.admin-tag[data-value='Cambios sin guardar'] {
+    background: #fff2ca;
+}
+.mide-admin .admin-areas {
+    display: inline-flex;
+    gap: 2px;
+    flex-wrap: nowrap;
+    vertical-align: middle;
+    max-width: 100%;
+}
+.mide-admin .mide-content .admin-areas button {
+    padding: 2px 4px;
+    font-size: 10.5px;
+    white-space: nowrap;
+    border-radius: 4px;
+    background: #f5f6f8;
+}
+.mide-admin .mide-content .admin-areas [aria-pressed='true'] {
+    background: #213455;
+    color: white;
+    opacity: 1;
+}
+.mide-admin .admin-checks,
+.admin-record-dialog .admin-checks {
+    border: 1px solid #dadada;
+    border-radius: 6px;
+    padding: 8px;
+    max-height: 150px;
+    overflow: auto;
+    font-weight: 400;
+}
+.mide-admin .admin-goal {
+    display: grid;
+    grid-template-columns: 48px minmax(135px, 1fr) minmax(78px, 130px) auto;
+    gap: 10px;
+    align-items: start;
+    padding: 12px 0;
+    border-top: 1px solid #dadada;
+}
+.admin-goal .admin-field {
+    margin: 0;
+}
+.mide-admin .admin-meta {
+    font-size: 12px;
+    color: var(--mide-muted);
+    gap: 6px;
+}
+.mide-admin .admin-sticky {
+    position: sticky;
+    bottom: 10px;
+    background: #fff;
+    border: 1px solid #dadada;
+    border-radius: 9px;
+    padding: 12px;
+    box-shadow: 0 6px 18px #21345520;
+    z-index: 1;
+}
+.mide-admin .admin-gl-table {
+    table-layout: fixed;
+    width: 100%;
+    min-width: 620px;
+}
+.mide-admin .admin-new-row {
+    background: #f6f7f9;
+}
+.mide-admin .admin-num,
+.admin-weight-dialog .admin-num {
+    text-align: right;
+}
+.mide-admin .admin-num input {
+    width: 80px;
+}
+.mide-admin .mide-content :is(textarea, input:not([type='checkbox']):not([type='file']), select),
+.admin-record-dialog :is(textarea, select, input:not([type='checkbox'])),
+.admin-weight-dialog :is(textarea, select, input) {
+    box-sizing: border-box;
+    max-width: 100%;
+    font-weight: 400;
+    font-size: 14px;
+    line-height: 1.5;
+    font-family: inherit;
+    color: inherit;
+    border: 1px solid #dadada;
+    border-radius: 6px;
+    padding: 6px 8px;
+    background: white;
+}
+.mide-admin
+    :is(.admin-field, .admin-widget, td, .admin-goal)
+    :is(textarea, input:not([type='checkbox']):not([type='number']), select),
+.admin-record-dialog .admin-field :is(textarea, input, select),
+.admin-record-dialog textarea {
+    width: 100%;
+}
+.mide-admin textarea,
+.admin-record-dialog textarea {
+    resize: vertical;
+    vertical-align: top;
+}
+.mide-admin .admin-field [type='checkbox'],
+.admin-record-dialog .admin-field [type='checkbox'] {
+    width: auto;
+}
+.mide-admin .mide-content .admin-danger {
+    color: #93282b;
+}
+.admin-archived td:not(:last-child) {
+    opacity: 0.65;
+}
+.admin-empty {
+    padding: 24px;
+    text-align: center;
+    color: #616976;
+}
+.admin-empty b {
+    display: block;
+}
+.mide-admin .mide-indicator header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+}
+.mide-admin .mide-indicator header > .mide-row-actions {
+    flex: 0 1 auto;
+    justify-content: flex-end;
+}
+.mide-admin .mide-indicator header > div:first-child {
+    min-width: min(240px, 100%);
+}
+.mide-admin .mide-counts {
+    margin-block: 12px;
+}
+.mide-admin .mide-content > section:has(> .admin-two) {
+    background: transparent;
+}
+.admin-weight-dialog .MuiDialog-paper,
+.admin-record-dialog .MuiDialog-paper {
+    max-width: calc(100% - 24px);
+    max-height: calc(100dvh - 46px);
+}
+.admin-record-dialog .MuiBackdrop-root,
+.admin-weight-dialog .MuiBackdrop-root {
+    background-color: rgb(25 40 66 / 55%);
+}
+.admin-weight-dialog .MuiDialogContent-root,
+.admin-record-dialog .MuiDialogContent-root {
+    padding: 20px 22px;
+}
+.admin-record-dialog .MuiDialogTitle-root button,
+.admin-weight-dialog .MuiDialogTitle-root button {
+    background: transparent;
+    color: white;
+    padding: 0 8px;
+}
+.admin-weight-dialog .MuiDialogActions-root,
+.admin-record-dialog .MuiDialogActions-root {
+    padding: 14px 22px;
+    justify-content: flex-end;
+}
+.admin-weight-dialog .mide-ind-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+}
+.admin-weight-dialog .mide-ind-fields > label:first-child {
+    grid-column: 1/-1;
+}
+.admin-weight-dialog .mide-ind-fields :is(textarea, select) {
+    width: 100%;
+    font-weight: 400;
+}
+.admin-weight-dialog .mide-ind-fields textarea {
+    min-height: 62px;
+}
+.admin-weight-dialog .MuiDialogContent-root h3,
+.admin-record-dialog .MuiDialogContent-root h3 {
+    width: fit-content;
+    border-bottom: 2px solid #f0bd10;
+    padding-bottom: 6px;
+    margin: 18px 0 10px;
+    font-size: 14px;
+}
+.admin-weight-dialog .admin-num {
+    white-space: nowrap;
+}
+.admin-weight-dialog .admin-num input {
+    width: 88px;
+    text-align: right;
+}
+.admin-weight-dialog .mide-targets label {
+    display: block;
+    font-size: 13px;
+}
+.admin-weight-dialog .mide-targets input {
+    display: inline-block;
+    width: 100px;
+    margin-right: 6px;
+}
+.admin-record-dialog details {
+    margin-top: 16px;
+}
+.admin-record-dialog summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+@media (max-width: 1000px) {
+    .mide-admin .mide-summary-grid,
+    .admin-two {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+@media (max-width: 860px) {
+    .mide-admin .admin-goal {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .admin-record-dialog .admin-form-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .admin-phase-head {
+        grid-template-columns: 38px minmax(0, 1fr) minmax(0, 1fr) auto;
+        align-items: end;
+        gap: 6px;
+    }
+}
+@media (max-width: 700px) {
+    .mide-admin .mide-tabs > div {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 4px;
+    }
+    .mide-admin .admin-gl-table {
+        min-width: 610px;
+    }
+    .mide-admin .mide-panel {
+        padding: 16px;
+    }
+    .admin-weight-dialog .mide-ind-fields {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .mide-admin .admin-goal .admin-key-tag {
+        justify-self: start;
+    }
+}
+
+.mide-admin .mide-filters > input[type='search'] {
+    flex: 1 1 180px;
+    min-height: 40px;
+}
+.mide-admin .mide-filters small {
+    font-size: 13px;
+    color: var(--mide-muted);
+}
+.mide-admin .mide-content button.mide-primary,
+.admin-weight-dialog .MuiDialogActions-root button,
+.admin-record-dialog .MuiDialogActions-root button {
+    padding: 9px 16px;
+}
+.mide-admin .mide-table-scroll .admin-gl-table td {
+    padding: 10px 12px;
+}
+.mide-admin .admin-gl-table textarea {
+    min-height: 55px;
+    font-size: 13.5px;
+    line-height: 1.5;
+}
+.mide-admin .mide-content .admin-gl-table td {
+    height: 78px;
+}
+.admin-weight-dialog .mide-ind-fields > label.full {
+    grid-column: 1/-1;
+}
+.admin-weight-dialog .mide-targets label > span {
+    display: block;
+    margin: 0 0 5px;
+}
+.admin-weight-dialog .mide-targets label > input {
+    width: 106px;
+}
+.admin-weight-dialog .mide-ind-fields select,
+.admin-weight-dialog .mide-targets input {
+    min-height: 40px;
+}
+.admin-weight-dialog .mide-table-scroll th:last-child {
+    text-align: right;
+}
+@media (max-width: 700px) {
+    .mide-admin .admin-phase-head label {
+        font-size: 12px;
+    }
+    .mide-admin .admin-phase-head label:last-child {
+        max-width: 60px;
+    }
+    .mide-admin .admin-goal .admin-key-tag {
+        justify-self: stretch;
+    }
+}
+
+.mide-admin .admin-code {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    overflow: auto;
+    font:
+        12px/1.55 ui-monospace,
+        monospace;
+}
+
+.mide-admin fieldset.mide-content {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    min-inline-size: 0;
+}
+
+.admin-detail-fields > div {
+    display: grid;
+    grid-template-columns: minmax(90px, 28%) minmax(0, 1fr);
+    gap: 12px;
+    margin: 6px 0;
+}
+.admin-detail-fields dt {
+    color: #616976;
+}
+.admin-detail-fields dd {
+    margin: 0;
+}
+.admin-fact {
+    display: block;
+    font-size: 18px;
+}
+
+.admin-record-dialog .admin-smart-list {
+    padding-inline-start: 1.2rem;
+    list-style: none;
+}
+.admin-record-dialog .admin-smart-list li {
+    margin-block: 4px;
+}
+.admin-record-dialog details > .mide-table-scroll {
+    margin-block: 8px;
+}

@@ -67,19 +67,21 @@ GRANT USAGE ON SEQUENCE public."mide_bitacora_Id_seq" TO mide_web;
 
 ## Administración
 
+Las cuatro filas de navegación colocan el grupo a la izquierda en escritorio y encima de sus pestañas en móvil. Cada pestaña tiene los controles de su catálogo. El Supervisor conserva la organización y los detalles en modo lectura. [Comparación de las 14 pestañas, las fichas y la bitácora](evidencia-mide-administracion/README.md).
+
 | Grupo | Pestaña | Funciones |
 |---|---|---|
-| Revisión | Ratificación | Selección por fase o Política, filtro de área, revisión de acciones y metas, cambio de estado individual o en bloque, ajuste de pesos y registro de la operación. La ficha permite editar el nombre, las metas y las acciones, agregar una acción y descartar el borrador. La ratificación en bloque conserva las acciones en validación. |
+| Revisión | Ratificación | Selección por fase o Política, filtro de área, revisión de acciones y metas, cambio de estado individual o en bloque, ajuste de pesos y registro de la operación. La ficha permite editar el nombre, las metas y los pesos. «Agregar acción» confirma el alta en ese momento. «Cancelar» conserva esa alta confirmada y descarta los demás cambios pendientes de la ficha. La ratificación en bloque conserva las acciones en validación. |
 | Política | Pilares | Nombre, descripción, objetivos y áreas responsables; restablecimiento. |
 | Política | Lineamientos | Alta y edición de referencia, temática, acción, texto y pilar. Las referencias originales se pueden restablecer. La baja de una referencia nueva comprueba sus dependencias. |
-| Política | Indicadores | Alta por lineamiento, metas anuales, estado, responsables, diseño y baja lógica o reactivación. |
+| Política | Indicadores | Alta por lineamiento, metas anuales, estado, responsables, diseño y baja lógica o reactivación. La ficha vinculada muestra los seis criterios SMART y permite guardar la evaluación anual OCDE-CAD y sus hallazgos. |
 | Política | Acciones | Alta, edición, indicador, lineamientos, área, tipo, eje, medición compartida, unidad, fórmula, línea base, metas, fuente, evidencia, estado y archivo. |
 | Plan de Transformación Digital | Metas | Alta, nombre, fase, orden, archivo y reactivación. Se comprueban las acciones asociadas antes de archivar. |
 | Plan de Transformación Digital | Indicadores | Alta, meta vinculada, dimensión, objetivos, estado, metas anuales, diseño y archivo. |
 | Plan de Transformación Digital | Acciones | Alta, indicador, nivel de seguimiento, diseño, peso, responsables, instrumento y campo de origen, línea base, metas y archivo. |
 | Otros catálogos | Instrumentos | Alta y edición de la herramienta, secciones, campos, unidades y cifras destacadas. Edición avanzada de secciones en JSON. |
-| Otros catálogos | Rendición de cuentas | Unidades POA, ejes y líneas PIDE, lineamientos vinculados y textos DGESUI. |
-| Otros catálogos | Glosario | Búsqueda por término, consulta, alta, edición y baja. La baja registra la clave y el término en la bitácora. Esta pestaña usa la asignación de Administración, incluso para quien carece de Glosario en el menú. |
+| Otros catálogos | Rendición de cuentas | Edición de clave y nombre de unidades POA, guardado conjunto de cada lote de ejes y líneas PIDE, lineamientos vinculados y textos DGESUI. |
+| Otros catálogos | Glosario | Búsqueda, conteos, edición de varias filas y fila de alta. «Guardar glosario» envía las altas, ediciones y bajas en un lote. La baja registra la clave y el término en la bitácora. Esta pestaña usa la asignación de Administración, incluso para quien carece de Glosario en el menú. |
 | Otros catálogos | Tablero y configuración | Fases en foco, periodos, consideraciones, títulos, visibilidad y orden de elementos, textos, nombres y umbrales del semáforo y edición avanzada de los marcos de Política, PITD y DGTI. |
 | Otros catálogos | Priorización | Pesos relativos de los ocho criterios, entre 0.5 y 5 en pasos de 0.5, y restablecimiento a pesos iguales. |
 | Otros catálogos | Respaldo y bitácora | Descarga y restauración de catálogos en el formato propio `mide-2026-v1`, con validación y confirmación. La vista muestra los 100 movimientos recientes. PostgreSQL conserva todo el historial. |
@@ -92,6 +94,8 @@ En `/mide/glosario` se puede buscar una sigla o un término, leer su definición
 
 Los nueve módulos pendientes se muestran deshabilitados únicamente si están asignados, en el orden de Nexo. Las rutas directas y los endpoints propios comprueban la disponibilidad en el servidor. La entrada publicada de Matriz sigue siendo `matriz` en `/mide/matriz`, con `mir` como identificador interno del HTML.
 
+Los corresponsables de pilares, lineamientos, metas e instrumentos se guardan junto con la edición del catálogo. Al leer ediciones o respaldos anteriores, el servidor completa sólo el campo de corresponsabilidad que falte usando la asignación del instrumento original. Las áreas y los campos ya guardados se conservan. La evaluación anual por indicador se guarda en la misma edición, con seis valoraciones, nota y fecha del servidor por año. Las ediciones anteriores se abren con la evaluación vacía cuando ésta falta. El cambio utiliza la migración y las tres claves de configuración existentes.
+
 El contrato inicial procede del HTML entregado, SHA-256 `BBD34ED74FAABB60E2EE14AAF6566F8E6619143E8157E16A16D1DB9FC60AFEB9`. Contiene los 25 hitos o metas del Plan, 25 indicadores del Plan, 47 indicadores de Política, 71 acciones del Plan, 75 de Política, 4 instrumentos y 70 términos originales. Las trece acciones que originalmente comparten mediciones con otras acciones de Política conservan ese vínculo. Para nuevas mediciones compartidas el editor ofrece las acciones del Plan.
 
 Cada cambio exige CSRF, contexto propio y versión vigente. Las relaciones cruzan varias pestañas, por lo que la versión corresponde al catálogo completo. Si dos personas parten de la misma versión, la primera confirma y la segunda recibe HTTP 409 para recargar y revisar sus cambios. El servidor valida el catálogo resultante y confirma la edición y su bitácora en una transacción. La auditoría conserva la cuenta canónica y los identificadores de tenant y objeto de Microsoft en el servidor.
@@ -102,7 +106,16 @@ Se compararon en Edge Administración, Guía y Glosario a 1280 × 800 y 390 × 8
 
 Esta revisión utiliza el esquema EF y las tres claves de configuración indicadas arriba. Una instalación que ya guarda en PostgreSQL puede conservar su base y sus secretos actuales.
 
-## Archivos de esta revisión
+## Archivos de la revisión de Administración
+
+| Parte | Archivos |
+|---|---|
+| Distribución y revisión | `ClientApp/resources/js/pages/Mide.tsx`, `ClientApp/resources/css/mide-administration.css`, `ClientApp/resources/js/mide/{Administration,Review,Summary,Indicator,AdminFields}.tsx` |
+| Tablas, fichas y edición | `ClientApp/resources/js/mide/{CatalogTable,CatalogEditor,RecordFields,RecordDetail,IndicatorDesign,ActionParent,InlineCatalog,InstitutionalCatalogs,InstrumentSections,AdvancedCatalog,BackupPanel,useCatalogDraft}.tsx`, `ClientApp/resources/js/mide/catalog.ts` |
+| Persistencia y validación | `tdv2/Mide/{MideStore,MideCatalog,MideSettings,MideEvaluation}.cs`, `tdv2/Contracts/mide-2026.json` |
+| Pruebas y capturas | `tests/TDV2.NativeVerification/MideTests.cs`, `ClientApp/tests/browser/{mide-native,mide-admin-guardados,mide-admin-capturas,mide-admin-comparar}.mjs`, `docs/migracion/evidencia-mide-administracion/` |
+
+## Archivos de la integración de Guía y Glosario
 
 La disponibilidad, las rutas y los datos de lectura cambiaron en `tdv2/Mide/{MideAccess,MideStore}.cs`, `tdv2/Controllers/MideController.cs` y la rama de MIDE de `tdv2/Web/AccessBoundary.cs`.
 

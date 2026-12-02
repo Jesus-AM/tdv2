@@ -21,6 +21,7 @@ import { Head, usePage } from '@/lib/navigation';
 import Administration from '@/mide/Administration';
 import type { Row, Schema, View } from '@/mide/catalog';
 import '../../css/mide.css';
+import '../../css/mide-administration.css';
 
 type Module = { key: string; name: string; path: string; enabled: boolean };
 type MidePage = {
@@ -165,7 +166,7 @@ function ModulePage({ page }: { page: MidePage }) {
                                 : page.module === 'glosario'
                                   ? 'Siglas y términos de la Política y del Plan de Transformación Digital.'
                                   : page.canEdit
-                                    ? 'Altas, bajas y cambios de la Política y del Plan de Transformación Digital. Administra sus indicadores, acciones, pesos, responsables, estatus de ratificación y catálogos.'
+                                    ? 'Aquí se hacen todas las altas, bajas y cambios: indicadores y acciones de la Política; metas, indicadores y acciones del Plan; pesos, responsables, estatus de ratificación y catálogos.'
                                     : 'Consulta de la Política y del Plan de Transformación Digital. Puedes revisar sus indicadores, acciones, pesos, responsables, estatus de ratificación y catálogos.'}
                         </p>
                     </div>

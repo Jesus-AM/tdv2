@@ -1,5 +1,17 @@
 # Estado de migración TDV2
 
+## 2026-12-02 · Administración de MIDE según el HTML renderizado
+
+**Implementado.** Las catorce pestañas conservan sus cuatro grupos y usan los paneles, tablas, formularios y diálogos de cada catálogo. Ratificación abre con las dos tablas de resumen. Los objetivos y las áreas se editan por pilar, las metas se organizan por fase y la pestaña de Glosario guarda varias filas juntas. La restauración requiere seleccionar y confirmar el archivo. Los eventos muestran fecha, persona, acción, elemento y detalle. Se conserva el esquema PostgreSQL y la edición previa de los catálogos. [Inventario de archivos y funcionamiento](docs/migracion/MIDE.md).
+
+**Probado localmente.** Se recorrieron las 14 pestañas del HTML y las de TDV2 antes de editar, a 1280 × 800 y 390 × 844. Tras los cambios se compararon de nuevo con la misma selección, el mismo indicador I1 y dos definiciones del glosario en edición. El recorrido con datos sintéticos comprobó el guardado tras la respuesta del servidor, la cancelación con retorno del foco, la recarga, la bitácora, la escritura rechazada al Supervisor y la lectura por rol. Se verificaron también la restauración de una edición anterior, el conflicto de versión, el guardado atómico de ejes y líneas PIDE y el alta conjunta de meta, indicador y acción del Plan. [Comparaciones lado a lado y diferencias por pestaña](docs/migracion/evidencia-mide-administracion/README.md).
+
+Compilaron TypeScript, Vite y el verificador nativo de .NET en Release. Pasaron 105/105 pruebas del frontend, 116/116 del verificador .NET y 12/12 escenarios PostgreSQL de MIDE, entrada y acceso independiente en `.artifacts/native-postgres-20261202-175521-47696d8d/`. El recorrido con Administrador, Supervisor, sólo Guía y sólo Glosario se repitió en `.artifacts/native-postgres-20261202-182500-8b4fc090/`. Pasó 1/1, con las catorce pestañas por rol, la consulta del mismo indicador por ambas cuentas y la comprobación de la geometría de las cuatro filas a ambos tamaños. Se comprobó también el alta de un campo de instrumento, la evaluación OCDE-CAD guardada y leída por Supervisor, el cambio de claves POA, la edición avanzada y la restauración explícita. Las bases del ensayo son desechables.
+
+**Reproducción.** Ejecutar los comandos del apartado de Administración histórico con `TDV2_TEST_CASE_PREFIX='MIDE:|Entrada:|Sin configuración del subsitio'`, `TDV2_TEST_MIDE_BROWSER=1` y `TDV2_MIDE_CAPTURE_TABS=1`. Para componer los pares con el archivo fuente, seguir el comando de la galería.
+
+**Pendiente institucional.** La aceptación de cuentas y asignaciones reales, Microsoft y proxy corresponde al operador. Esta revisión se puede aplicar a la base MIDE existente con los mismos secretos y el mismo esquema.
+
 ## 2026-12-02 · MIDE con Guía de uso y Glosario
 
 **Implementado.** La entrada abre Administración cuando está asignada. En los demás casos abre el primero entre Guía y Glosario según la publicación. La consulta general de términos, el diálogo y la pestaña de edición leen una sola edición de PostgreSQL. La autorización de Administración permite mantener el catálogo sin tener el módulo público. La guía conserva las explicaciones de las herramientas pendientes. [Configuración y archivos de esta revisión](docs/migracion/MIDE.md).

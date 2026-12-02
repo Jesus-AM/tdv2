@@ -22,10 +22,29 @@ public sealed class MideCatalog
     public MideCatalog(string path)
     {
         contract = JsonSerializer.Deserialize<MideContract>(File.ReadAllText(path), Json)!;
+        CompleteLegacyFields(contract.Rows);
         foreach (var (key, table) in Schema) table.OriginalIds = contract.Rows[key].Select(r => r["id"]).ToArray();
     }
-    public MideRows Load(string? catalog) => catalog is null ? JsonSerializer.Deserialize<MideRows>(JsonSerializer.Serialize(contract.Rows))!
-        : JsonSerializer.Deserialize<MideRows>(catalog)!;
+    public MideRows Load(string? catalog)
+    {
+        var rows = JsonSerializer.Deserialize<MideRows>(catalog ?? JsonSerializer.Serialize(contract.Rows))!;
+        CompleteLegacyFields(rows);
+        return rows;
+    }
+    public void CompleteLegacyFields(MideRows rows)
+    {
+        foreach (var key in new[] { "indicadoresPlan", "indicadoresPolitica" })
+            if (rows.TryGetValue(key, out var indicators) && indicators is not null)
+                foreach (var indicator in indicators) indicator?.TryAdd("evaluation", "");
+        foreach (var key in new[] { "pilares", "metas", "lineamientos", "instrumentos" })
+            if (rows.TryGetValue(key, out var list) && list is not null)
+                foreach (var row in list)
+                    if (row is not null && !row.ContainsKey("assigned") && row.TryGetValue("id", out var id))
+                        row["assigned"] = Original(key, id)?.GetValueOrDefault("assigned") ?? "";
+    }
+    public Dictionary<string, string[]> Modified(MideRows rows) => rows.ToDictionary(pair => pair.Key,
+        pair => pair.Value.Where(r => Original(pair.Key, r["id"]) is { } original
+            && original.Any(f => r.GetValueOrDefault(f.Key) != f.Value)).Select(r => r["id"]).ToArray());
     public static DomainProblem Invalid(string message) => new(422, message);
     public Dictionary<string, string>? Original(string table, string id) => contract.Rows[table].Find(row => row["id"] == id);
     private static decimal Number(string value) => decimal.TryParse(value, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign,
@@ -68,6 +87,7 @@ public sealed class MideCatalog
                             || row.GetValueOrDefault("unit") == "%" && field.Key.StartsWith('y') && n > 100)
                             throw Invalid($"Revisa el rango y la precisión de {field.Label} en {id}.");
                     }
+                    if (field.Kind == "evaluation") MideEvaluation.Validate(v);
                     if (field.Kind is "sections" or "object") ValidateDocument(field.Kind, v, original?.GetValueOrDefault(field.Key));
                 }
                 if (key == "indicadoresPolitica" && id != "IP" + row["parent"]) throw Invalid("La clave del indicador debe corresponder al lineamiento.");

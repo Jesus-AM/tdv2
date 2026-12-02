@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Alert, Dialog, DialogActions, DialogContent, DialogTitle } from '@mui/material';
 import type { Commit, Row, Rows, Schema } from './catalog';
 import { states } from './catalog';
-import { targets, years } from './CatalogTable';
+import { years } from './CatalogTable';
 
 export type EditorAccess = {
     canEdit: boolean;
@@ -49,13 +49,12 @@ export default function Indicator({
     close: () => void;
 }) {
     const [draft, setDraft] = useState({ ...indicator });
-    const [added, setAdded] = useState<Row[]>([]);
-    const actions = [...existing, ...added];
+    const actions = existing;
     const [newName, setNewName] = useState(''),
         [newUnit, setNewUnit] = useState('%'),
         [newWeight, setNewWeight] = useState('0'),
         [newOwner, setNewOwner] = useState('');
-    const [status, setStatus] = useState(Object.fromEntries(actions.map((a) => [a.id, a.state])));
+    const status = Object.fromEntries(actions.map((a) => [a.id, a.state]));
     const [weights, setWeights] = useState(() => {
         const sum = existing.filter((a) => a.state !== 'En validación').reduce((n, a) => n + Number(a.weight), 0);
         return Object.fromEntries(
@@ -67,7 +66,7 @@ export default function Indicator({
     });
     const active = actions.filter((a) => status[a.id] !== 'En validación');
     const sum = active.reduce((n, a) => n + Number(weights[a.id]), 0);
-    const changed = added.length > 0 || active.some((a) => weights[a.id] !== a.weight);
+    const changed = active.some((a) => weights[a.id] !== a.weight);
     const policy = table === 'indicadoresPolitica',
         phase = rows.metas.find((m) => m.id === indicator.parent)?.phase;
     const period =
@@ -84,10 +83,10 @@ export default function Indicator({
                   ? Number(y) >= period[0] && Number(y) <= period[period.length - 1]
                   : y === 'F4'),
     );
-    function addAction() {
+    async function addAction() {
         const actionTable = policy ? 'accionesPolitica' : 'accionesPlan';
-        const prefix = policy ? 'AP-' + indicator.parent + '.' : 'A' + indicator.id.replace(/^I/, '') + '.';
-        const used = new Set([...rows.accionesPlan, ...rows.accionesPolitica, ...added].map((a) => a.id));
+        const prefix = policy ? 'AP' + indicator.parent + '-' : 'A' + indicator.id.replace(/^I/, '') + '.';
+        const used = new Set([...rows.accionesPlan, ...rows.accionesPolitica].map((a) => a.id));
         let n = 1;
         while (used.has(prefix + n)) n++;
         const id = prefix + n,
@@ -111,9 +110,8 @@ export default function Indicator({
             origin: 'Agregada en la herramienta',
             ['y' + allYears[allYears.length - 1]]: newUnit === '%' ? '100' : '1',
         });
-        setAdded([...added, row]);
+        if (!(await commit({ operation: 'create', table: actionTable, id, row }))) return;
         setWeights({ ...weights, [id]: newWeight });
-        setStatus({ ...status, [id]: 'Propuesto' });
         setNewName('');
         setNewWeight('0');
         setNewOwner('');
@@ -131,7 +129,6 @@ export default function Indicator({
                     state: draft.state,
                     actions: status,
                     fields,
-                    newActions: added,
                     ...(changed
                         ? {
                               weights: Object.fromEntries(active.map((a) => [a.id, Number(weights[a.id])])),
@@ -147,7 +144,7 @@ export default function Indicator({
             open
             fullWidth
             maxWidth={false}
-            className="mide-dialog"
+            className="mide-dialog admin-weight-dialog"
             onClose={busy ? undefined : close}
             aria-labelledby="mide-indicator-title"
         >
@@ -187,7 +184,7 @@ export default function Indicator({
                 <div className="mide-targets">
                     {allYears.map((y) => (
                         <label key={y}>
-                            {y}
+                            <span>{y === 'F4' ? 'Fase 4' : y}</span>
                             {canEdit ? (
                                 <input
                                     aria-label={'Meta ' + y}
@@ -206,14 +203,13 @@ export default function Indicator({
                     ))}
                 </div>
                 <h3>Peso de cada acción</h3>
-                <p>Los pesos de las acciones disponibles deben sumar 100 %.</p>
+                <p>Asigna a cada acción el porcentaje del indicador que aporta según su importancia. La suma debe ser 100 %.</p>
                 <div className="mide-table-scroll" tabIndex={0} role="region" aria-label="Acciones del indicador">
                     <table>
                         <thead>
                             <tr>
                                 <th>Clave</th>
                                 <th>Acción</th>
-                                <th>Estado</th>
                                 <th>Peso</th>
                             </tr>
                         </thead>
@@ -223,22 +219,11 @@ export default function Indicator({
                                     <td>{a.id}</td>
                                     <td>
                                         {a.name}
-                                        <small>{[a.areas, targets(a)].filter(Boolean).join(' · ')}</small>
+                                        {status[a.id] === 'En validación' && <small>En validación</small>}
                                     </td>
-                                    <td>
-                                        {canEdit ? (
-                                            <StatusField
-                                                label={'Estado de ' + a.id}
-                                                value={status[a.id]}
-                                                change={(v) => setStatus({ ...status, [a.id]: v })}
-                                            />
-                                        ) : (
-                                            status[a.id]
-                                        )}
-                                    </td>
-                                    <td>
+                                    <td className="admin-num">
                                         {status[a.id] === 'En validación' ? (
-                                            '—'
+                                            'no cuenta'
                                         ) : canEdit ? (
                                             <input
                                                 aria-label={'Peso de ' + a.id}
@@ -251,14 +236,15 @@ export default function Indicator({
                                             />
                                         ) : (
                                             weights[a.id] + ' %'
-                                        )}
+                                        )}{' '}
+                                        {canEdit && status[a.id] !== 'En validación' && '%'}
                                     </td>
                                 </tr>
                             ))}
                         </tbody>
                         <tfoot>
                             <tr>
-                                <th colSpan={3}>
+                                <th colSpan={2}>
                                     Suma{' '}
                                     {canEdit && active.length > 0 && (
                                         <button
@@ -290,7 +276,12 @@ export default function Indicator({
                         <div className="mide-ind-fields">
                             <label>
                                 Acción
-                                <input value={newName} maxLength={300} onChange={(e) => setNewName(e.target.value)} />
+                                <input
+                                    placeholder="Qué se va a hacer"
+                                    value={newName}
+                                    maxLength={300}
+                                    onChange={(e) => setNewName(e.target.value)}
+                                />
                             </label>
                             <label>
                                 Cómo se mide
@@ -298,10 +289,6 @@ export default function Indicator({
                                     <option value="%">Porcentaje de avance (0 a 100 %)</option>
                                     <option value="Entregable">Entregable (cumplido o no cumplido)</option>
                                 </select>
-                            </label>
-                            <label>
-                                Responsable
-                                <input value={newOwner} maxLength={200} onChange={(e) => setNewOwner(e.target.value)} />
                             </label>
                             <label>
                                 Peso (%)
@@ -314,13 +301,23 @@ export default function Indicator({
                                     onChange={(e) => setNewWeight(e.target.value)}
                                 />
                             </label>
+                            <label className="full">
+                                Responsable
+                                <input
+                                    value={newOwner}
+                                    placeholder="Área responsable"
+                                    maxLength={200}
+                                    onChange={(e) => setNewOwner(e.target.value)}
+                                />
+                            </label>
                         </div>
                         <button
                             disabled={busy || !newName.trim() || !newWeight || Number(newWeight) < 0 || Number(newWeight) > 100}
-                            onClick={addAction}
+                            onClick={() => void addAction()}
                         >
                             Agregar acción
-                        </button>
+                        </button>{' '}
+                        <small>Después puedes completar sus atributos con «Editar» en su ficha.</small>
                     </div>
                 )}
                 {error && <Alert severity="error">{error}</Alert>}
@@ -333,7 +330,7 @@ export default function Indicator({
                     <button
                         className="mide-primary"
                         onClick={() => void save()}
-                        disabled={busy || !draft.name.trim() || (changed && active.length > 0 && Math.abs(sum - 100) > 0.5)}
+                        disabled={busy || !draft.name.trim() || (active.length > 0 && Math.abs(sum - 100) > 0.5)}
                     >
                         Guardar
                     </button>

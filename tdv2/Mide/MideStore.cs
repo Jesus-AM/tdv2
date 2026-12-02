@@ -10,9 +10,9 @@ namespace Tdv2.Mide;
 public sealed record MideReview(string State, Dictionary<string, string> Actions, Dictionary<string, decimal>? Weights, Dictionary<string, string>? Fields = null, List<Dictionary<string,string>>? NewActions = null);
 public sealed record MideBackup(string Format, MideRows Rows);
 public sealed record MideChange(long Version, string Operation, string? Table, string? Id,
-    Dictionary<string, string>? Row, MideReview? Review, MideBackup? Backup, string? Area, List<Dictionary<string,string>>? Updated = null, string[]? Removed = null);
+    Dictionary<string, string>? Row, MideReview? Review, MideBackup? Backup, string? Area, List<Dictionary<string,string>>? Updated = null, string[]? Removed = null, List<Dictionary<string,string>>? Axes = null, JsonElement? Document = null, Dictionary<string,string>? NewGoal = null, Dictionary<string,string>? NewIndicator = null);
 public sealed record MideHistory(long Version, DateTimeOffset At, long ActorId, string Actor, string Detail);
-public sealed record MideView(long Version, MideRows Rows, MideHistory[] Events);
+public sealed record MideView(long Version, MideRows Rows, MideHistory[] Events, Dictionary<string,string[]> Modified);
 
 public sealed class MideStore(MideDbContext db, MideCatalog catalog, DatabaseConnections connections, AccessState session)
 {
@@ -22,7 +22,8 @@ public sealed class MideStore(MideDbContext db, MideCatalog catalog, DatabaseCon
         var events = await db.Events.AsNoTracking().Where(e => e.Version <= edition.Version)
             .OrderByDescending(e => e.Version).Take(100)
             .Select(e => new MideHistory(e.Version, e.At, e.ActorId, e.Actor, e.Detail)).ToArrayAsync(ct);
-        return new(edition.Version, catalog.Load(edition.Catalog), events);
+        var rows = catalog.Load(edition.Catalog);
+        return new(edition.Version, rows, events, catalog.Modified(rows));
     }
     private async Task<MideRows> ReadCatalog(CancellationToken ct)
     {
@@ -61,6 +62,46 @@ public sealed class MideStore(MideDbContext db, MideCatalog catalog, DatabaseCon
             rows = input.Backup.Rows;
             detail = "Restauración del respaldo de catálogos";
         }
+        else if (input.Operation is "settings" or "resetSettings")
+            detail = MideSettings.Apply(rows, catalog, input.Table, input.Document, input.Operation == "resetSettings");
+        else if (input.Operation is ("createPlanAction" or "editPlanAction") && input.Table == "accionesPlan" && input.Row is not null && input.Id == input.Row.GetValueOrDefault("id"))
+        {
+            var changes = new List<string>();
+            if (input.NewGoal is { } goal)
+            {
+                if (input.NewIndicator is null || goal.GetValueOrDefault("id") != input.NewIndicator.GetValueOrDefault("parent"))
+                    throw MideCatalog.Invalid("Vincula el indicador a la meta nueva.");
+                changes.Add(Add(rows["metas"], goal, "Metas del Plan"));
+            }
+            if (input.NewIndicator is { } indicator)
+            {
+                if (indicator.GetValueOrDefault("id") != input.Row.GetValueOrDefault("parent"))
+                    throw MideCatalog.Invalid("Vincula la acción al indicador nuevo.");
+                changes.Add(Add(rows["indicadoresPlan"], indicator, "Indicadores del Plan"));
+            }
+            var prior = rows["accionesPlan"].Find(a => a["id"] == input.Id);
+            if ((prior is null) != (input.Operation == "createPlanAction")) throw MideCatalog.Invalid("La clave de la acción ya existe o cambió.");
+            changes.Add(prior is null ? Add(rows["accionesPlan"], input.Row, "Acciones del Plan")
+                : Replace(prior, input.Row, catalog.Schema["accionesPlan"], input.Id!));
+            detail = string.Join(" · ", changes);
+        }
+        else if (input.Operation == "pide")
+        {
+            var changes = new List<string>();
+            foreach (var (key, edits) in new[] { ("ejes", input.Axes), ("lineas", input.Updated) })
+            {
+                var touched = new HashSet<string>();
+                foreach (var row in edits ?? [])
+                {
+                    if (row?.GetValueOrDefault("id") is not { } id || !touched.Add(id)
+                        || rows[key].Find(r => r["id"] == id) is not { } old)
+                        throw MideCatalog.Invalid("Revisa la clave del eje o la línea PIDE.");
+                    changes.Add(Replace(old, row, catalog.Schema[key], id));
+                }
+            }
+            if (changes.Count == 0) throw MideCatalog.Invalid("No hay cambios para guardar.");
+            detail = string.Join(" · ", changes);
+        }
         else if (input.Operation == "catalog" && input.Table is "pilares" or "metas" or "unidades" or "ejes" or "lineas"
             or "dgesui" or "glosario" or "fases" or "tablero" or "textos" or "umbrales" or "marcos" or "priorizacion")
         {
@@ -84,7 +125,9 @@ public sealed class MideStore(MideDbContext db, MideCatalog catalog, DatabaseCon
                 else throw MideCatalog.Invalid("Este catálogo tiene claves fijas.");
             }
             if (changes.Count == 0) throw MideCatalog.Invalid("No hay cambios para guardar.");
-            detail = string.Join(" · ", changes);
+            detail = input.Table == "priorizacion"
+                ? "Pesos de priorización · Criterios · " + string.Join(", ", list.Select(r => r["weight"]))
+                : string.Join(" · ", changes);
         }
         else if (input.Operation == "resetTable" && input.Table is "pilares" or "metas" or "instrumentos" or "glosario" or "priorizacion"
             or "tablero" or "textos" or "fases" or "unidades" or "lineas" or "dgesui")
@@ -100,6 +143,8 @@ public sealed class MideStore(MideDbContext db, MideCatalog catalog, DatabaseCon
             var old = list.Find(r => r["id"] == input.Id);
             detail = input.Operation switch
             {
+                "evaluation" when old is not null && input.Table is "indicadoresPlan" or "indicadoresPolitica"
+                    => MideEvaluation.Save(old, input.Document),
                 "review" when old is not null && input.Table is "indicadoresPlan" or "indicadoresPolitica" && input.Review is not null
                     => Review(rows, input.Table, old, input.Review),
                 "bulk" when old is not null && input.Table is "indicadoresPlan" or "indicadoresPolitica"
@@ -113,7 +158,12 @@ public sealed class MideStore(MideDbContext db, MideCatalog catalog, DatabaseCon
                 _ => throw MideCatalog.Invalid("Esa operación no está disponible para el registro.")
             };
         }
+        catalog.CompleteLegacyFields(rows);
         catalog.Validate(rows);
+        if (input.Operation == "settings" && input.Table == "politica"
+            || input.Table == "marcos" && (input.Operation == "save" && input.Id == "politica"
+                || input.Operation == "catalog" && input.Updated?.Any(r => r.GetValueOrDefault("id") == "politica") == true))
+            MideSettings.ValidateManagement(rows);
         var json = JsonSerializer.Serialize(rows);
         if (json.Length > 4000000) throw MideCatalog.Invalid("El catálogo supera el tamaño permitido.");
         edition.Catalog = json;
@@ -126,12 +176,15 @@ public sealed class MideStore(MideDbContext db, MideCatalog catalog, DatabaseCon
     }
     private static string Add(List<Dictionary<string,string>> list, Dictionary<string,string> row, string title)
     {
+        if (row.GetValueOrDefault("id") is not { Length: > 0 }) throw MideCatalog.Invalid("Escribe la clave del registro.");
         list.Add(row);
         return $"Alta · {title} · {row["id"]}";
     }
     private static string Replace(Dictionary<string,string> old, Dictionary<string,string> row, MideTable table, string id, string action = "Edición")
     {
         if (row.GetValueOrDefault("id") != id) throw MideCatalog.Invalid("La clave del registro es permanente.");
+        if (old.TryGetValue("evaluation", out var evaluation)) row["evaluation"] = evaluation;
+        if (old.TryGetValue("assigned", out var assigned)) row.TryAdd("assigned", assigned);
         var fields = table.Fields.Where(f => old.GetValueOrDefault(f.Key) != row.GetValueOrDefault(f.Key)).Select(f => f.Label).ToArray();
         old.Clear();
         foreach (var (key, value) in row) old[key] = value;

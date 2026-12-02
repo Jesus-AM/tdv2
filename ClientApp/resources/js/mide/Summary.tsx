@@ -31,17 +31,29 @@ function breakdown(rows: Rows, policy: boolean) {
 function sum(rows: ReturnType<typeof breakdown>) {
     return rows.reduce((totals, row) => totals.map((n, i) => n + row.counts[i]), [0, 0, 0, 0]);
 }
+export function SectionTotals({ rows, policy }: { rows: Rows; policy: boolean }) {
+    const totals = sum(breakdown(rows, policy));
+    return policy ? (
+        <>
+            Política: <b>{totals[1]}</b> indicadores · <b>{totals[2]}</b> acciones · {totals[0]} lineamientos (incluida la gestión de
+            la Política).
+        </>
+    ) : (
+        <>
+            Plan: <b>{totals[0]}</b> metas · <b>{totals[1]}</b> indicadores · <b>{totals[2]}</b> acciones · en {rows.fases.length}{' '}
+            fases.
+        </>
+    );
+}
 export default function Summary({ rows }: { rows: Rows }) {
     const policy = breakdown(rows, true),
         plan = breakdown(rows, false);
-    const a = sum(policy),
-        b = sum(plan);
+
     return (
         <section className="mide-panel mide-summary">
             <h2>Resumen general</h2>
             <p>
-                Política: <b>{a[1]}</b> indicadores · <b>{a[2]}</b> acciones · {a[0]} lineamientos (incluida la gestión de la
-                Política). Plan: <b>{b[0]}</b> metas · <b>{b[1]}</b> indicadores · <b>{b[2]}</b> acciones · en {plan.length} fases.
+                <SectionTotals rows={rows} policy /> <SectionTotals rows={rows} policy={false} />
             </p>
             <div className="mide-summary-grid">
                 {[policy, plan].map((items, i) => {
@@ -67,7 +79,9 @@ export default function Summary({ rows }: { rows: Rows }) {
                                     <tbody>
                                         {items.map((item) => (
                                             <tr key={item.name}>
-                                                <td>{item.name}</td>
+                                                <td title={item.name}>
+                                                    {item.name.length > 50 ? item.name.slice(0, 49) + '…' : item.name}
+                                                </td>
                                                 {item.counts.map((n, j) => (
                                                     <td key={j}>{n}</td>
                                                 ))}
