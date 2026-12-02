@@ -13,7 +13,13 @@ try{
   await context.route('**/*',async route=>{
    const url=new URL(route.request().url());if(url.origin!==origin)return route.abort();
    if(url.pathname==='/connect'){
-    logins++;const response=await route.fetch({maxRedirects:0}),headers=response.headers();
+   logins++;let response=await route.fetch({maxRedirects:0});
+   if(response.status()===429){
+    // Los seis escenarios pueden consumir el cupo real de /connect en un minuto.
+    console.log('OAuth sintético: se espera la siguiente ventana tras HTTP 429.');
+    await new Promise(resolve=>setTimeout(resolve,61000));response=await route.fetch({maxRedirects:0});
+   }
+   const headers=response.headers();
     if(headers.location?.startsWith('https://login.microsoftonline.com/'))headers.location=`${origin}/connect?code=synthetic-code&state=${encodeURIComponent(new URL(headers.location).searchParams.get('state'))}`;
     return route.fulfill({response,headers});
    }
@@ -23,7 +29,7 @@ try{
   const control=async minutes=>{const r=await context.request.post(origin+'/__fixture/photo-control?minutes='+minutes,{headers:{'X-Fixture-Key':key}});assert.equal(r.status(),200);};
   await control(0);
   const destination=site==='procedimientos'?'/inicio':'/competencias-digitales/encuesta';
-  const page=await context.newPage();page.on('pageerror',e=>report.errors.push(e.message));await page.clock.install();
+  const page=await context.newPage();page.setDefaultNavigationTimeout(90000);page.on('pageerror',e=>report.errors.push(e.message));await page.clock.install();
   await page.goto(origin+'/connect?returnUrl='+encodeURIComponent(destination));await expect(page).toHaveURL(origin+destination);
   await expect(page.locator('header').first()).toBeVisible();
   if(site==='competencias'){

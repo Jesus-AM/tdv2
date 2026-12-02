@@ -4,12 +4,13 @@ import assert from 'node:assert/strict';
 import { chromium, expect } from '@playwright/test';
 import { verifyAdministration } from './mide-admin-guardados.mjs';
 import { captureAdministration } from './mide-admin-capturas.mjs';
+import { verifyMideSession } from './mide-session.mjs';
 
 const origin = process.env.TDV2_BROWSER_ORIGIN;
 if (!origin?.startsWith('https://127.0.0.1:') || !process.env.TDV2_BROWSER_KEY) throw Error('Se requiere el host sintético aislado.');
 const browser = await chromium.launch({ channel: 'msedge', headless: true });
 try {
-    async function newContext() {
+    async function newContext(onLogin) {
         const context = await browser.newContext({
             ignoreHTTPSErrors: true,
             viewport: { width: 1280, height: 800 },
@@ -17,10 +18,20 @@ try {
         await context.route('**/*', async (route) => {
             const url = new URL(route.request().url());
             if (url.origin !== origin) return route.abort();
-            if (url.pathname !== '/connect') return route.continue();
-            const response = await route.fetch({ maxRedirects: 0 });
+            if (url.pathname !== '/connect' && !(onLogin && route.request().isNavigationRequest() && url.pathname.startsWith('/mide')))
+                return route.continue();
+            let response = await route.fetch({ maxRedirects: 0 });
+            // Playwright sólo intercepta el primer salto. Solicitar el /connect real en loopback.
+            const next = new URL(response.headers().location || url.href, origin);
+            let login = url;
+            if (url.pathname !== '/connect' && next.origin === origin && next.pathname === '/connect') {
+                assert.equal(response.status(), 302);
+                login = next;
+                response = await route.fetch({ url: next.href, maxRedirects: 0 });
+            }
             const headers = response.headers();
             if (headers.location?.startsWith('https://login.microsoftonline.com/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/')) {
+                onLogin?.(login.searchParams.get('returnUrl'));
                 headers.location =
                     origin +
                     '/connect?code=synthetic-code&state=' +
@@ -30,6 +41,7 @@ try {
         });
         return context;
     }
+    await verifyMideSession(newContext, origin);
     const context = await newContext();
     const page = await context.newPage(),
         errors = [];

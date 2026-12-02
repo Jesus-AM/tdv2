@@ -658,6 +658,17 @@ internal sealed partial class DigitalTests(NativeDatabase shared)
                 }
                 switch (action.Value)
                 {
+                    case "/mide-access" when suite.mideFixturePublication is { } mide && HttpMethods.IsPost(http.Request.Method):
+                        switch (http.Request.Query["scenario"].ToString())
+                        {
+                            case "suspended": await Sql(mide, "INSERT INTO fixture_suspensions VALUES(10)"); break;
+                            case "unavailable": await Sql(mide, "REVOKE SELECT ON nexo_usuarios FROM tdv2_native_nexo"); break;
+                            case "active":
+                                await Sql(mide, "DELETE FROM fixture_suspensions WHERE usuario_aplicacion_id=10; GRANT SELECT ON nexo_usuarios TO tdv2_native_nexo");
+                                break;
+                            default: http.Response.StatusCode = 400; return;
+                        }
+                        break;
                     case "/mide-supervisor" or "/mide-guia" or "/mide-glosario" when suite.mideFixturePublication is { } publication && HttpMethods.IsPost(http.Request.Method):
                         var (address, id) = action.Value switch {
                             "/mide-guia" => ("guia-mide@uacj.mx","a1000000-0000-4000-8000-000000000042"),

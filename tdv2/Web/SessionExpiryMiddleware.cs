@@ -40,9 +40,19 @@ public sealed class SessionExpiryMiddleware(RequestDelegate next)
             || http.Request.Cookies.ContainsKey("tdv2.aspnet.session") && http.User.Identity?.IsAuthenticated!=true;
         var ended=http.User.Identity?.IsAuthenticated!=true && http.Request.Cookies.ContainsKey(Marker);
         if(expired) await End(http);
-        // Portada y acceso explícito siguen públicos. El marcador impide que Atrás
-        // o una URL privada inicien automáticamente otro OAuth tras vencer.
         var path=http.Request.Path;
+        // La primera detección de vencimiento vuelve a la portada. Una navegación
+        // posterior al documento de MIDE inicia OAuth con el mismo retorno validado.
+        var request = http.Request;
+        if (ended && !expired && Mide.MideAccess.Page(path) && HttpMethods.IsGet(request.Method)
+            && request.Headers.Accept.Any(v => v?.Contains("text/html") == true)
+            && !request.Headers.ContainsKey("X-TDV2-Page") && !request.Headers.ContainsKey("X-TDV2-Session")
+            && (!request.Headers.TryGetValue("Sec-Fetch-Dest", out var dest) || dest == "document")
+            && !request.Headers.ContainsKey("Sec-Purpose") && !request.Headers.ContainsKey("Purpose"))
+        {
+            DomainProblemResponse.RedirectToLogin(http, http.RequestServices.GetRequiredService<PortalSites>());
+            return;
+        }
         if((expired || ended) && path!="/" && path!="/connect" && path!="/health/live" && !path.StartsWithSegments("/quiz") && !path.StartsWithSegments("/documentos"))
         { await Reply(http); return; }
         if(http.Items[SessionLifetime.TicketKey] is AuthenticationTicket ticket)

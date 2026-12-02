@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { FocusEvent, ReactNode } from 'react';
 import type { Row, Rows, Schema, Commit } from './catalog';
 import { Responsible, Tag, RecordStatus } from './AdminFields';
 
@@ -23,6 +23,14 @@ type Props = {
     weights: (table: string, r: Row) => void;
     related: (table: string, r: Row) => void;
 };
+
+function revealFocusedAction(event: FocusEvent<HTMLDivElement>) {
+    const button = event.target;
+    if (button.matches('.mide-row-actions button:focus-visible')) {
+        button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+}
+
 export default function CatalogTable(p: Props) {
     const { name, rows, items, canEdit, busy, schema, modified } = p,
         action = name.startsWith('acciones'),
@@ -40,7 +48,7 @@ export default function CatalogTable(p: Props) {
             </button>
         );
     const table = (headers: string[], list: Row[], cells: (r: Row, i: number) => ReactNode, id: string) => (
-        <div className="mide-table-scroll" role="region" tabIndex={0} aria-label={id}>
+        <div className="mide-table-scroll" role="region" tabIndex={0} aria-label={id} onFocus={revealFocusedAction}>
             <table className={'admin-table-' + name}>
                 <thead>
                     <tr>

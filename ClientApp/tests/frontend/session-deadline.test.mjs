@@ -16,3 +16,11 @@ test('actualizar página, actividad o polling no reinicia ni amplía el límite'
 test('ambos sitios/pestañas tienen el mismo vencimiento y un login distinto se distingue',()=>{
  const a=new SessionDeadline(),b=new SessionDeadline();a.configure(info,0);b.configure({...info,server_now:start+10000},10000);assert.equal(a.remaining(7200000),b.remaining(7200000));assert.equal(a.configure({...info,id:'otra-sesion'},20000),'changed');
 });
+test('el servidor corrige un timer adelantado manteniendo el vencimiento del inicio original',()=>{
+ const clock=new SessionDeadline();clock.configure(info,0);
+ const minute=60000, boundary=120*minute;
+ assert.equal(clock.remaining(boundary),0);
+ clock.configure({...info,server_now:start+119*minute,expires_at:start+2*boundary},boundary,true);
+ assert.equal(clock.remaining(boundary),minute);
+ assert.equal(clock.remaining(boundary+minute),0);
+});

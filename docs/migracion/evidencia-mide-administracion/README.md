@@ -21,7 +21,9 @@ Cada imagen contiene dos ventanas al tamaño indicado, con el HTML original a la
 
 ## Estados de interacción
 
-Edge comprobó la posición de los controles de los cuatro grupos. A 1280 px todas las pestañas de cada grupo caben en su fila, a la derecha del nombre. A 390 px el nombre de cada grupo aparece encima de su primera pestaña.
+Las comparaciones de la tabla siguiente corresponden a la revisión inicial de las catorce pestañas. En la distribución actual, los cuatro grupos conservan su orden y cada pestaña puede pasar completa al siguiente renglón. En móvil el nombre del grupo queda encima de sus pestañas.
+
+En Plan de Transformación Digital → Indicadores, las tres acciones de I1 permanecen juntas. La captura de escritorio muestra la tabla ocupando el ancho disponible junto al menú. En la de móvil, el foco de teclado está en «Dar de baja» después de desplazar la tabla. [Escritorio a 1920 px](plan-indicadores-1920.png) · [Móvil a 390 px](plan-indicadores-390.png).
 
 | Encuadre | Escritorio | Móvil |
 |---|---|---|

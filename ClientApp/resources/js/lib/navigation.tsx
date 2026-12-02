@@ -22,13 +22,14 @@ let current: Page | null = null;
 let csrf = '';
 let sequence = 0;
 let publish: (page: Page | null) => void = () => {};
+let sessionPending: (pending: boolean) => void = () => {};
 const lifetime = sessionLifetimeClient(() => {
     ++sequence; csrf = ''; current = null;
     events.dispatchEvent(new Event('identity-changing'));
     window.dispatchEvent(new Event('tdv2-session-expired'));
     flushSync(() => publish(null));
     window.location.replace('/');
-}, () => csrf);
+}, () => csrf, pending => sessionPending(pending));
 
 // Identity and permissions never come from this transport. Context only rejects stale writes.
 axios.interceptors.request.use(config => {
@@ -147,8 +148,9 @@ export const router = {
         return () => events.removeEventListener(name, handler);
     },
 };
-export function startNavigation(onPage: (page: Page | null) => void) {
+export function startNavigation(onPage: (page: Page | null) => void, onSessionPending = (_pending: boolean) => {}) {
     publish = onPage;
+    sessionPending = onSessionPending;
     const stopLifetime = lifetime.start();
     const pop = () => {
         const target = window.location.pathname + window.location.search;

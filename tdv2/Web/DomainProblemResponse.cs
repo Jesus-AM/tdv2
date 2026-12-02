@@ -8,6 +8,12 @@ namespace Tdv2.Web;
 /// <summary>Contrato público común de errores de dominio y denegaciones de autorización.</summary>
 public static class DomainProblemResponse
 {
+    internal static void RedirectToLogin(HttpContext context, PortalSites sites)
+    {
+        var destination = sites.SafeReturn(context.Request.Path + context.Request.QueryString);
+        context.Response.Redirect("/connect?returnUrl=" + Uri.EscapeDataString(destination));
+    }
+
     public static async Task Write(HttpContext context, DomainProblem problem, ReactShell shell)
     {
         if(problem.Status==401 && (context.User.Identity?.IsAuthenticated==true || context.Request.Cookies.ContainsKey(SessionExpiryMiddleware.Marker)))
@@ -18,7 +24,7 @@ public static class DomainProblemResponse
         if (problem.Status == 401 && page
             && context.Request.Headers.Accept.Any(v => v?.Contains("text/html") == true))
         {
-            context.Response.Redirect("/connect?returnUrl=" + Uri.EscapeDataString(sites.SafeReturn(context.Request.Path + context.Request.QueryString)));
+            RedirectToLogin(context, sites);
             return;
         }
         context.Response.StatusCode = problem.Status;

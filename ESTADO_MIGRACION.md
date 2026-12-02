@@ -1,5 +1,21 @@
 # Estado de migración TDV2
 
+## 2026-12-02 · Vencimiento y reentrada de MIDE
+
+**Implementado.** La navegación a un documento de MIDE después del vencimiento usa el retorno local validado de `/connect`. Las comprobaciones del temporizador y los avisos entre pestañas se contrastan con la sesión del servidor. La vista privada queda cubierta mientras se reintenta una comprobación pendiente en el límite.
+
+**Probado localmente.** La traza anterior al ajuste está en `.artifacts/native-postgres-20261202-214404-401000e0/mide-session-before.json`. Registra la salida anticipada con sesión vigente, la salida real a `/` y el segundo 302 a `/` para ambas rutas de MIDE. Edge sobre ASP.NET y PostgreSQL aislado comprobó la recarga al minuto 119, el retorno a Administración y a su Glosario en la misma pestaña, el temporizador atrasado de otra pestaña y los estados 403 y 503. Pasaron también seis pruebas nativas de sesión y los recorridos de Procedimientos y Competencias con dos pestañas a tres anchos. Para repetir MIDE, seleccionar `TDV2_TEST_CASE_PREFIX=MIDE:` y `TDV2_TEST_MIDE_BROWSER=1` en el ensayo nativo de Competencias/MIDE.
+
+**Pendiente institucional.** Para atribuir un incidente concreto se requieren su hora y su secuencia HTTP. [Comprobaciones de lectura por Nginx y por Kestrel](docs/migracion/MIDE.md#distinguir-el-proxy-de-la-aplicación).
+
+## 2026-12-02 · Ancho de Administración e indicadores de MIDE
+
+**Implementado.** Administración utiliza el espacio disponible junto al menú con márgenes simétricos. Los párrafos de introducción conservan un ancho de lectura propio. Las acciones de cada fila de los catálogos de Política y Plan se mantienen juntas y las pestañas pueden pasar completas al siguiente renglón dentro de su grupo. En móvil, el desplazamiento horizontal ocurre dentro de la tabla y deja espacio para el foco de teclado.
+
+**Probado localmente.** En Edge se reprodujo en I1 la franja de 344 px a la derecha y los tres botones apilados a 1920 px. Tras el ajuste se comprobaron las tablas de Indicadores y Acciones de Política y Plan a 1920, 1280, 768 y 390 px. A 390 px se llegó a «Dar de baja» mediante un gesto táctil emulado y mediante Tab. El ensayo con PostgreSQL aislado `native-postgres-20261202-200659-6f23607b` pasó con cuatro cuentas sintéticas, incluidas las comprobaciones de Administrador y Supervisor. Para repetirlo, ejecutar el ensayo `MIDE:` con `TDV2_TEST_MIDE_BROWSER=1` y `TDV2_MIDE_CAPTURE_TABS=1`. [Capturas de I1 en escritorio y móvil](docs/migracion/evidencia-mide-administracion/README.md#estados-de-interacción).
+
+**Pendiente institucional.** La publicación queda a cargo del operador. El alcance de la prueba táctil local fue la emulación de Edge.
+
 ## 2026-12-02 · Administración de MIDE según el HTML renderizado
 
 **Implementado.** Las catorce pestañas conservan sus cuatro grupos y usan los paneles, tablas, formularios y diálogos de cada catálogo. Ratificación abre con las dos tablas de resumen. Los objetivos y las áreas se editan por pilar, las metas se organizan por fase y la pestaña de Glosario guarda varias filas juntas. La restauración requiere seleccionar y confirmar el archivo. Los eventos muestran fecha, persona, acción, elemento y detalle. Se conserva el esquema PostgreSQL y la edición previa de los catálogos. [Inventario de archivos y funcionamiento](docs/migracion/MIDE.md).

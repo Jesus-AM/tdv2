@@ -1,5 +1,6 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { verifyIndicatorLayout } from './mide-admin-indicadores.mjs';
 
 export const adminViews = [
     'ratif',
@@ -25,6 +26,7 @@ export const adminSizes = [
 export async function captureAdministration(page, directory) {
     const nav = page.getByRole('navigation', { name: 'Pestañas de Administración' });
     await mkdir(directory, { recursive: true });
+    await verifyIndicatorLayout(page, directory);
     const shot = async (name) => {
         await page.evaluate(() => document.fonts.ready);
         await page.screenshot({ path: join(directory, name + '.png'), animations: 'disabled' });
@@ -32,18 +34,6 @@ export async function captureAdministration(page, directory) {
     for (const [size, width, height] of adminSizes) {
         await page.setViewportSize({ width, height });
         await page.evaluate(() => document.fonts.ready);
-        const aligned = await nav.locator(':scope > div').evaluateAll(
-            (rows, mobile) =>
-                rows.every((row) => {
-                    const title = row.querySelector('h2').getBoundingClientRect();
-                    const buttons = [...row.querySelectorAll('button')].map((button) => button.getBoundingClientRect());
-                    return mobile
-                        ? title.bottom <= buttons[0].top
-                        : buttons.every((b) => b.top === buttons[0].top && b.left >= title.right);
-                }),
-            size === 'mobile',
-        );
-        if (!aligned) throw Error('La distribución de los cuatro grupos cambió en ' + size);
         for (const [index, key] of adminViews.entries()) {
             await nav.getByRole('button').nth(index).click();
             const content = page.locator('.mide-content');

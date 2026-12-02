@@ -2,6 +2,42 @@
 
 MIDE se sirve desde `https://transformaciondigital.uacj.mx/mide`. Comparte el inicio Microsoft y las dos horas de sesión de TDV2. «Mi espacio» consulta la publicación de cada sitio. Cuando la persona tiene Administración asignada, `/mide` abre su ruta publicada. En su ausencia abre Guía de uso o Glosario según el orden de Nexo. Quien carece de los tres recibe el estado de acceso con regreso a «Mi espacio». Con acceso exclusivo a MIDE se puede entrar desde el primer inicio de sesión.
 
+## Vencimiento y nueva entrada
+
+El límite es de 120 minutos desde el inicio original. En la reproducción con Edge, adelantar el temporizador de la pestaña bastaba para salir a `/` aunque `POST /session/expire` respondiera 200. Un anuncio atrasado de otra pestaña también podía enviar la sesión nueva a la portada. Ahora la pestaña coteja su propia sesión con el servidor. Si alcanzó el límite estimado y no obtiene respuesta, cubre la vista privada y reintenta la comprobación. Una respuesta vigente permite retomar la vista con el vencimiento original.
+
+Al vencer realmente, una solicitud de datos recibe 401 y el navegador reemplaza la URL por `/`. Si la primera detección ocurre al abrir un documento privado, TDV2 devuelve 302 a `/`. Antes, la marca de sesión terminada hacía que la siguiente visita a `/mide` repitiera ese 302. Ahora una nueva navegación al documento de MIDE pasa por `/connect?returnUrl=…`. El retorno conserva la ruta y su consulta, y Nexo vuelve a comprobar el acceso. La portada permanece en reposo y las API con sesión terminada responden 401. Los botones públicos de Procedimientos y Competencias ya apuntaban directamente a `/connect`.
+
+### Distinguir el proxy de la aplicación
+
+En la pestaña afectada, activar **Conservar registro** en Red antes de la salida. Anotar la hora, la URL visible, el método, la ruta y el estado de los documentos y de `/session/status` o `/session/expire`. En respuestas 302, anotar el destino local. En una comprobación 200, basta el tiempo restante (`expires_at - server_now`). Omitir identificadores, cookies y parámetros del callback de Microsoft.
+
+Desde el servidor, comparar las respuestas al mismo GET anónimo por Nginx y por el upstream configurado para ese sitio. Sustituir el ejemplo de `upstream` por la dirección real de Kestrel que usa su `proxy_pass`. Estos comandos de lectura se detienen en la primera respuesta.
+
+```bash
+host=transformaciondigital.uacj.mx
+upstream=http://127.0.0.1:5000
+probe() {
+  curl -sS --max-time 10 -H 'Accept: text/html' -D - -o /dev/null "$@" |
+    awk '/^HTTP\// || tolower($1) == "content-type:" || tolower($1) == "x-tdv2-session-expired:" {print}
+         tolower($1) == "location:" {dest=$2; if (dest !~ /^\/connect\?returnUrl=/) sub(/\?.*/, "", dest); print "Location:",dest}'
+}
+for ruta in /mide '/mide/administracion?pestana=glosario'; do
+  probe --resolve "$host:443:127.0.0.1" "https://$host$ruta"
+  probe -H "Host: $host" -H 'X-Forwarded-Proto: https' "$upstream$ruta"
+done
+```
+
+Sin sesión previa se espera 302 a `/connect` con el destino solicitado. Si Kestrel da ese 302 y Nginx da 200 con la portada o cambia el destino a `/`, revisar en el virtual host de ese dominio las reglas para `/mide` y `/mide/`, incluidas `try_files`, `error_page` y `proxy_intercept_errors`. Si ambos coinciden, contrastar la secuencia de la pestaña afectada con la hora y el estado upstream de esa solicitud. El sondeo anónimo comprueba el enrutamiento y la prueba en la pestaña distingue el estado de su sesión.
+
+### Archivos de la corrección de acceso
+
+- El servidor resuelve el retorno en `tdv2/Web/SessionExpiryMiddleware.cs` y `tdv2/Web/DomainProblemResponse.cs`.
+- El cliente coordina las pestañas en `ClientApp/resources/js/app.tsx` y, bajo `ClientApp/resources/js/lib/`, en `navigation.tsx`, `session-deadline.ts` y `session-lifetime-client.ts`.
+- Los recorridos de navegador están en `ClientApp/tests/browser/mide-native.mjs`, `mide-session.mjs` y `session-expiry-native.mjs` del mismo directorio. Este último espera la siguiente ventana si el inicio Microsoft sintético recibe 429.
+- La prueba del reloj y el control de la publicación sintética están en `ClientApp/tests/frontend/session-deadline.test.mjs` y `tests/TDV2.NativeVerification/DigitalTests.cs`.
+- La documentación está en `docs/migracion/MIDE.md` y `ESTADO_MIGRACION.md`.
+
 ## Configuración por ambiente
 
 En **Visual Studio → proyecto tdv2 → Administrar secretos de usuario**, combinar estas tres propiedades con las actuales. Los hosts, bases, cuentas y contraseñas del ejemplo son ficticios. El ID 5 corresponde al Nexo local indicado por el operador.
