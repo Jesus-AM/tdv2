@@ -1,5 +1,41 @@
 # Estado de migración TDV2
 
+## 2026-12-02 · MIDE con Guía de uso y Glosario
+
+**Implementado.** La entrada abre Administración cuando está asignada. En los demás casos abre el primero entre Guía y Glosario según la publicación. La consulta general de términos, el diálogo y la pestaña de edición leen una sola edición de PostgreSQL. La autorización de Administración permite mantener el catálogo sin tener el módulo público. La guía conserva las explicaciones de las herramientas pendientes. [Configuración y archivos de esta revisión](docs/migracion/MIDE.md).
+
+**Probado localmente.** Se compararon el HTML original y TDV2 en Edge a 1280 × 800 y 390 × 844. En PostgreSQL desechable pasaron 12/12 escenarios de MIDE, entrada y acceso independiente entre sitios. Se recorrieron las catorce pestañas con Administrador y Supervisor. Se probó el alta de un término, su edición, la recarga, la baja y su bitácora. Un POST del Supervisor con CSRF y versión vigentes devolvió 403 y conservó la definición. Dos cuentas con sólo Guía y sólo Glosario entraron a la ruta autorizada. También se comprobaron las nueve rutas pendientes, la prioridad y el orden de entrada, la suspensión por aplicación y el aviso de falla temporal. Compilaron TypeScript, Vite y el verificador nativo en Release. Pasaron 105/105 pruebas del frontend y 116/116 del verificador .NET. [Capturas de Administración, Guía y Glosario](docs/migracion/evidencia-mide-apoyo/README.md).
+
+**Reproducción.** Los comandos de compilación y prueba se encuentran en el apartado histórico de Administración que sigue. Para repetir los 12 escenarios, establecer `TDV2_TEST_CASE_PREFIX` en `MIDE:|Entrada:|Sin configuración del subsitio`. La ejecución con Edge, identidades Microsoft simuladas y clúster desechable quedó en `.artifacts/native-postgres-20261202-160235-0c3e6bd0/`. La repetición final de MIDE pasó 1/1 en `.artifacts/native-postgres-20261202-160740-f468a2cf/`. En esta ejecución se verificó también que una baja se refleja al reabrir el diálogo de otra cuenta y en el catálogo al pie de la guía, que el filtro de grupo funciona en la ruta directa y que el logotipo permanece en la ventana al abrir el diálogo.
+
+**Pendiente institucional.** Corresponde al operador verificar las concesiones efectivas de su publicación de Nexo, la conexión TLS, Entra y el proxy del servidor. Esta revisión reutiliza el esquema de datos y las tres claves de configuración ya instaladas.
+
+## 2026-12-02 · Primera entrega de Administración de MIDE (histórico)
+
+**Implementado.** MIDE se ofrece en «Mi espacio» con membresía vigente y Administración asignada en su propia publicación. El lateral respeta el orden de Nexo. Sólo `/mide/administracion` está habilitado. El Supervisor consulta las catorce pestañas y la bitácora. Las escrituras y la descarga de respaldos requieren la asignación al Administrador. El servidor confirma los cambios y su auditoría en una transacción PostgreSQL. [Cobertura, configuración y archivos](docs/migracion/MIDE.md).
+
+**Probado localmente.** Se abrió el HTML original en Edge y se capturó TDV2 antes de editar. La comparación utiliza 1280 × 800 y 390 × 844. Tras el cambio se recorrieron las catorce pestañas con ambos perfiles. Se canceló una edición de I1 con una acción en borrador, se guardó un cambio válido y se comprobó su estado persistido y su registro en la bitácora. Se verificaron los filtros del Supervisor y el Glosario de Administración. [Evidencia gráfica por tamaño y rol](docs/migracion/evidencia-mide/README.md).
+
+Las pruebas de transporte y PostgreSQL usan una identidad Microsoft simulada y las bases desechables `mide_native_test` y `mide_nexo_test`. Cubren primer acceso exclusivo, sesión de dos horas, entrada directa, orden y ruta publicados, asignación a uno de varios roles, bloqueo de las once rutas y sus API, rechazo de escrituras del Supervisor con datos y bitácora intactos, respaldo restringido, suspensión/restablecimiento, publicación caída y acceso independiente a Procedimientos y Competencias. También verifican un lote inválido sin guardado parcial, conflicto entre escritores y falla al insertar la bitácora.
+
+Compilaron TypeScript, Vite y la solución de verificación nativa en Release. Pasaron las 105 pruebas del frontend y las 116 del verificador de TDV2. En la ejecución PostgreSQL amplia de esta revisión pasaron los 92 escenarios ajenos a MIDE. La primera comprobación de cancelación buscaba una celda sin el texto adicional de sus metas. Se corrigió el selector para identificar la fila por su acción. La repetición de MIDE, entrada y aislamiento de sitios pasó 12/12. El verificador final de MIDE con Edge pasó 1/1, incluida la confirmación visible tras el guardado, y su clúster se detuvo. El historial de ejecuciones y las capturas están en `.artifacts/native-postgres-20261202-120449-e0ed0bf2/`, `.artifacts/native-postgres-20261202-122115-f4f11b2d/` y `.artifacts/native-postgres-20261202-122333-15e18c5a/`.
+
+**Repetición desde la raíz** con el SDK 10, Node/npm y Edge. El comando de PostgreSQL crea un clúster nuevo en loopback. El escenario MIDE utiliza también los dos sitios anteriores. El recorrido Edge de MIDE se activa mediante su variable propia.
+
+```powershell
+npm.cmd --prefix ClientApp run types:check
+npm.cmd --prefix ClientApp run build
+npm.cmd --prefix ClientApp run test:forms
+dotnet run --project tests/TDV2.Verification -c Release --no-restore -p:UseAppHost=false
+dotnet build tests/TDV2.NativeVerification -c Release --no-restore -p:UseAppHost=false
+$env:TDV2_TEST_CASE_PREFIX='MIDE:'
+$env:TDV2_TEST_MIDE_BROWSER='1'
+$env:TDV2_TEST_NODE=(Get-Command node).Source
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Test-NativePostgres.ps1 -DirectStart -DigitalOnly -SkipBrowser -NoBuild
+```
+
+**Pendiente institucional.** El operador debe verificar la cuenta de publicación, el ID de aplicación por ambiente, las doce asignaciones y rutas vigentes, TLS, el retorno real de Microsoft y los permisos de las cuentas PostgreSQL. Esta revisión conserva el esquema instalado. La comprobación de Entra, Nexo real, cuentas PostgreSQL, proxy y publicación corresponde al operador. Los once módulos restantes quedan deshabilitados, incluido el Glosario general.
+
 ## 2026-11-27 · Indicadores de Avance por dependencia
 
 **Implementado.** La consulta institucional de Avance cuenta el padrón individual vigente de la aplicación por `usuario_id`. Antes aplicaba al total el nivel del desglose y exigía adscripción comprobada para recuperar al usuario. Ahora una UR seleccionada y un responsable sólo reciben el conjunto de su rama. Una incidencia de correspondencia conserva el denominador comprobado y deja pendientes los estados afectados. El porcentaje usa los mismos canónicos en el numerador y el denominador. La tarjeta de conocimientos, debajo de participación, promedia el indicador definitivo guardado de las personas evaluables del conjunto actual, incluso después de un traslado. La consulta de Resultados generales conserva la adscripción histórica.

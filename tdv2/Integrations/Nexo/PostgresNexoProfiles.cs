@@ -40,6 +40,8 @@ public sealed partial class PostgresNexoProfiles : INexoProfiles
         if (!await reader.ReadAsync(cancellation)) throw Unavailable();
         var row = JsonNode.Parse(reader.GetString(0))!.AsObject();
         if (await reader.ReadAsync(cancellation)) throw Unavailable();
+        if (ConnectionName == "MideNexo" && (Text(row, "clave") != "mide" || row["nivel_control"]?.ToString() != "2"
+            || row["activo"]?.GetValue<bool>() != true)) throw Unavailable();
         if (ConnectionName == "Nexo"
             ? Text(row, "clave") != "tdv2" || row["nivel_control"]?.ToString() != "2"
             : Positive(row["id"]) != expectedApplication || Text(row, "clave") == "tdv2") throw Unavailable();
@@ -80,14 +82,27 @@ public sealed partial class PostgresNexoProfiles : INexoProfiles
             if (roles.Count == 0) throw Denied();
             var modules = new List<Module>();
             await using (var command = new NpgsqlCommand("""
-                SELECT DISTINCT m.id::bigint,m.clave,m.nombre,m.ruta,m.modulo_padre_id::bigint,m.icono,m.orden
+                SELECT m.id::bigint,m.clave,m.nombre,m.ruta,m.modulo_padre_id::bigint,m.icono,m.orden, bool_or(mr.rol_id = ANY($3))
                 FROM public.nexo_modulos m JOIN public.nexo_modulo_rol mr ON mr.modulo_id = m.id
-                WHERE mr.rol_id = ANY($1) AND m.aplicacion_id = $2 ORDER BY m.orden,m.id::bigint
+                WHERE mr.rol_id = ANY($1) AND m.aplicacion_id = $2
+                GROUP BY m.id,m.clave,m.nombre,m.ruta,m.modulo_padre_id,m.icono,m.orden
+                ORDER BY m.orden,m.id::bigint
                 """, connection))
             {
-                command.Parameters.AddWithValue(roles.Select(r => r.Id).ToArray()); command.Parameters.AddWithValue(app);
+                var effectiveRoles = roles.Where(r => ConnectionName != "MideNexo" || r.Key is "administrador" or "supervisor");
+                command.Parameters.AddWithValue(effectiveRoles.Select(r => r.Id).ToArray());
+                command.Parameters.AddWithValue(app);
+                command.Parameters.AddWithValue(roles.Where(r => r.Key == "administrador").Select(r => r.Id).ToArray());
                 await using var reader = await command.ExecuteReaderAsync(cancellation);
-                while (await reader.ReadAsync(cancellation)) modules.Add(new(reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.IsDBNull(3) ? "" : reader.GetString(3), reader.IsDBNull(4) ? null : reader.GetInt64(4), reader.IsDBNull(5) ? "mdi-view-grid-outline" : reader.GetString(5)));
+                while (await reader.ReadAsync(cancellation))
+                {
+                    modules.Add(new(reader.GetInt64(0), reader.GetString(1), reader.GetString(2),
+                        reader.IsDBNull(3) ? "" : reader.GetString(3), reader.IsDBNull(4) ? null : reader.GetInt64(4),
+                        reader.IsDBNull(5) ? "mdi-view-grid-outline" : reader.GetString(5))
+                    {
+                        AssignedToAdministrator = ConnectionName == "MideNexo" && reader.GetBoolean(7)
+                    });
+                }
             }
             var person = new Person(email, Text(row, "nombre") ?? email, Text(row, "num_empleado"), Text(row, "ID_UR"),
                 Text(row, "origen_ur") ?? "sin_ur", UnitCode: Text(row, "CVE_UR"), PublishedParent: Text(row, "ID_UR_SUPERIOR"));

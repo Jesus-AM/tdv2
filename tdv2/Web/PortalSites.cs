@@ -55,6 +55,10 @@ public sealed class PortalSites
     public static void Register(IServiceCollection services)
     {
         services.AddScoped<PortalSites>();
+        services.AddSingleton(new PortalSite("MIDE", "/mide", 30,
+            async http => http.RequestServices.GetRequiredService<Mide.MideNexo>().Configured
+                && (await http.RequestServices.GetRequiredService<Mide.MideAccess>().Resolve(http)).Navigation.Length > 0,
+            path => path.StartsWithSegments("/mide")));
         services.AddSingleton(new PortalSite("Procedimientos institucionales", "/inicio", 10,
             async http => { await http.RequestServices.GetRequiredService<RequestAccess>().Resolve(http); return true; },
             path => new[] { "/inicio", "/formatos", "/colaboradores", "/configuracion", "/vista-prueba", "/actuar-como-usuario", "/user", "/form-events" }.Any(p => path.StartsWithSegments(p))));

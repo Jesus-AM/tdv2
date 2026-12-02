@@ -1,3 +1,9 @@
+# 2026-12-02 · MIDE
+
+MIDE se registra como tercer sitio en «Mi espacio». La cuenta de `ConnectionStrings:MideNexo` debe publicar la aplicación `mide` activa, nivel 2 y con el ID de `Mide:Nexo:ApplicationId`. El sitio utiliza `ConnectionStrings:Mide` para catálogos y bitácora. El lateral respeta las doce claves, las rutas, el orden y la visibilidad publicados en Nexo. Administración, Guía de uso y Glosario tienen rutas operativas. La entrada da prioridad a Administración y después sigue el orden de Nexo. El Supervisor con Administración consulta las catorce pestañas. El Administrador con esa asignación puede editar los términos en Otros catálogos. El módulo Glosario y el diálogo de la guía consultan el mismo catálogo, con permiso independiente de lectura. [Comparación de los tres módulos en escritorio y móvil](evidencia-mide-apoyo/README.md).
+
+La [guía de MIDE](MIDE.md) detalla cada pestaña, el inventario de archivos, las tres claves de configuración, permisos, migración y comprobación institucional pendiente.
+
 # 2026-11-27 — Contraste de Avance por dependencia y Resultados generales
 
 Para **Todas las unidades autorizadas** en la vista institucional, ejecute el verificador Release desde la raíz del repositorio.

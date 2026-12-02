@@ -18,7 +18,10 @@ public sealed record Person(string Email, string Name, string? Employee, string?
     string Origin = "adscripcion", string AccountType = "individual", string? UnitCode = null, string? PublishedParent = null);
 public sealed record Role(long Id, string Key, string Name);
 public sealed record NexoIdentity(long Id, string Email, string Name, string AccountType);
-public sealed record Module(long Id, string Key, string Name, string Path, long? Parent = null, string Icon = "mdi-view-grid-outline");
+public sealed record Module(long Id, string Key, string Name, string Path, long? Parent = null, string Icon = "mdi-view-grid-outline")
+{
+    [System.Text.Json.Serialization.JsonIgnore] public bool AssignedToAdministrator { get; init; }
+}
 public sealed record Profile(Person User, IReadOnlyList<Role> Roles, IReadOnlyList<Module> Modules, long? NexoUserId = null)
 {
     public bool Has(string role) => Roles.Any(r => r.Key == role);

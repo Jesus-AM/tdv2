@@ -10,7 +10,7 @@ namespace Tdv2.Services;
 public sealed record MicrosoftLogin(ClaimsPrincipal Principal, string Email, string Name);
 
 /// <summary>Confirma la identidad Microsoft. Los permisos se comprueban por aplicación al acceder.</summary>
-public sealed class MicrosoftLoginService(MicrosoftClient microsoft, INexoProfiles nexo, PostgresIdentity identities, Tdv2.Competencias.IDigitalNexo digital, IConfiguration configuration, GraphTokens tokens)
+public sealed class MicrosoftLoginService(MicrosoftClient microsoft, INexoProfiles nexo, PostgresIdentity identities, Tdv2.Competencias.IDigitalNexo digital, Mide.MideNexo mide, IConfiguration configuration, GraphTokens tokens)
 {
     public string? VerifiedEmail { get; private set; }
 
@@ -62,6 +62,7 @@ public sealed class MicrosoftLoginService(MicrosoftClient microsoft, INexoProfil
         if (!string.IsNullOrWhiteSpace(configuration.GetConnectionString("Nexo"))) sources.Add(nexo);
         if (!string.IsNullOrWhiteSpace(configuration.GetConnectionString("CompetenciasDigitalesNexo"))) sources.Add(digital);
         if (digitalApplication) sources.Reverse();
+        if (!string.IsNullOrWhiteSpace(configuration.GetConnectionString("MideNexo"))) sources.Add(mide.Profiles);
         var matches = new List<Tdv2.Domain.NexoIdentity>();
         foreach (var source in sources)
         {

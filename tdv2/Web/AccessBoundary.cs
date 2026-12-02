@@ -16,6 +16,28 @@ public static class AccessBoundary
             SessionLifetime.Require(http.User,http.RequestServices.GetRequiredService<TimeProvider>()); return;
         }
         if (path == ApplicationEntry.Choices) { await ApplicationEntry.RequireIdentity(http); return; }
+        if (path.StartsWithSegments("/mide", out var midePath))
+        {
+            var accessMide = http.RequestServices.GetRequiredService<Mide.MideAccess>();
+            var scope = await accessMide.Resolve(http);
+            if (midePath.StartsWithSegments("/api"))
+            {
+                if (midePath == "/api/glosario" && HttpMethods.IsGet(http.Request.Method))
+                {
+                    scope.Require("glosario");
+                    return;
+                }
+                if (midePath != "/api/administracion" && midePath != "/api/administracion/respaldo")
+                {
+                    var assigned = scope.Navigation.Any(m => !Mide.MideScope.Enabled(m.Key)
+                        && midePath.StartsWithSegments("/api/" + m.Key));
+                    throw new DomainProblem(403, assigned ? Mide.MideScope.InactiveModule : Mide.MideScope.ModuleDenied);
+                }
+                scope.RequireEditor();
+            }
+            else if (midePath.HasValue && midePath != "/") scope.ForPath(path);
+            return;
+        }
         if (path.StartsWithSegments(Tdv2.Competencias.DigitalRoutes.Base))
         {
             if (path == "/competencias-digitales/api/representacion" && HttpMethods.IsDelete(http.Request.Method)) return;

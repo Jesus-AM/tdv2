@@ -47,6 +47,12 @@ public static class DomainProblemResponse
             try { options = (await ApplicationEntry.Find(context, context.Request.Path)).Options; }
             catch (DomainProblem) { /* La sesión tampoco pudo validarse: no ofrecer accesos. */ }
             catch (Exception e) when (e is not OperationCanceledException) { /* Error al verificar: no inferir autorizaciones. */ }
+            if (siteName == "MIDE")
+            {
+                if (problem.Status == 403 && problem.Message is Mide.MideScope.ModuleDenied or Mide.MideScope.InactiveModule)
+                    message = problem.Message;
+                options = [new("Mi espacio", "/accesos"), ..options];
+            }
             payload["message"] = message;
             payload["access"] = JsonSerializer.SerializeToNode(new { message, status = problem.Status, options = options.Select(o => new { name = o.Name, path = o.Path }) });
         }

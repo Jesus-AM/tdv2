@@ -25,7 +25,7 @@ public static class ApplicationEntry
         if (path.Contains('%') || path.Contains("//") || path.Split('/').Any(s => s is "." or "..")) return Choices;
         return IsDestination(path) || siteDestinations?.Contains(path, StringComparer.OrdinalIgnoreCase) == true ? value : Choices;
     }
-    public static bool IsDestination(PathString path) => path == "/" || path == Choices || DigitalRoutes.Page(path)
+    public static bool IsDestination(PathString path) => path == "/" || path == Choices || DigitalRoutes.Page(path) || Mide.MideAccess.Page(path)
         || path == "/inicio" || path == "/colaboradores" || path == "/configuracion"
         || path == "/configuracion/procesos" || path == "/configuracion/sincronizaciones"
         || path == "/configuracion/pruebas-acceso" || path == "/configuracion/pruebas-acceso/rol-area"

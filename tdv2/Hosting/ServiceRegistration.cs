@@ -120,6 +120,11 @@ public static class ServiceRegistration
         builder.Services.AddScoped<PostgresNexoProfiles>();
         builder.Services.AddScoped<INexoProfiles>(services => services.GetRequiredService<PostgresNexoProfiles>());
         builder.Services.AddScoped<IDigitalNexo, DigitalNexo>();
+        builder.Services.AddScoped<Mide.MideNexo>();
+        builder.Services.AddScoped<Mide.MideAccess>();
+        builder.Services.AddScoped<Mide.MideStore>();
+        builder.Services.AddDbContext<Mide.MideDbContext>(o => Mide.MideDbContext.Configure(o, builder.Configuration));
+        builder.Services.AddSingleton(_ => new Mide.MideCatalog(Path.Combine(builder.Environment.ContentRootPath, "Contracts", "mide-2026.json")));
         builder.Services.AddScoped<DigitalAccess>();
         builder.Services.AddDbContext<DigitalDbContext>(options => DigitalDbContext.Configure(options, builder.Configuration));
         builder.Services.AddSingleton(new DigitalInstrument(File.ReadAllText(Path.Combine(builder.Environment.ContentRootPath, "Contracts", "competencias-digitales-v2.json"))));

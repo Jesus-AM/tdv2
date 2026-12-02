@@ -157,6 +157,7 @@ internal sealed partial class DigitalTests(NativeDatabase shared)
     {
         var cases = new List<(string Name, Func<NativeApplication, HttpClient, Task> Work)>();
         void Test(string name, Func<NativeApplication, HttpClient, Task> run) => cases.Add((name, run));
+        Test("MIDE: primer ingreso, ratificación, permisos y suspensión independiente", (_, _) => MideIntegration());
         Test("Conexiones: dos historias EF, tablas y permisos separados; repetición sin cambios", async (_, _) =>
         {
             Check(await Data("SELECT to_regclass('public.formatos_ur')::text") is DBNull);
@@ -602,13 +603,13 @@ internal sealed partial class DigitalTests(NativeDatabase shared)
         await File.WriteAllTextAsync(Path.Combine(shared.Artifacts, "competencias-verification.json"), JsonSerializer.Serialize(new { syntheticSources = true, isolatedPostgreSql = true, failures, results }, new JsonSerializerOptions { WriteIndented = true }));
         Console.WriteLine($"Competencias: {results.Count - failures} correctas; {failures} fallidas."); return failures == 0 ? 0 : 1;
     }
-    private async Task Browser()
+    private async Task Browser(Dictionary<string,string?>? siteConfiguration = null, string? browserScript = null)
     {
         await Seed("synthetic-browser-a", "A4", 1, true); await Seed("synthetic-browser-b", "B4", 3, true);
         using var cert = NativeApplication.Certificate(true);
         var populationOnly = Environment.GetEnvironmentVariable("TDV2_DIGITAL_POPULATION_UI") == "1";
         if (populationOnly) await BrowserPopulation();
-        await using var app = new NativeApplication(shared) { DigitalConfiguration = Configuration, Browser = true,
+        await using var app = new NativeApplication(shared) { DigitalConfiguration = siteConfiguration ?? Configuration, Browser = true,
             Vite = Environment.GetEnvironmentVariable("TDV2_DIGITAL_VITE") == "1", PublishedRoot = Environment.GetEnvironmentVariable("TDV2_TEST_PUBLISHED_ROOT") };
         var sitesOnly = Environment.GetEnvironmentVariable("TDV2_TEST_SITE_ENTRY_ONLY") == "true";
         if (sitesOnly) for (var i = 3; i <= 8; i++)
@@ -617,13 +618,13 @@ internal sealed partial class DigitalTests(NativeDatabase shared)
             app.AdditionalSites.Add(new("Sitio sintético " + i, destination, i * 10,
                 _ => Task.FromResult(syntheticSiteCount >= index - 2), p => p.StartsWithSegments(destination)));
         }
-        app.AdditionalControls = new DigitalBrowserControls(this, app.ControlToken);
+        app.AdditionalControls = new DigitalBrowserControls(this, app.ControlToken, app.Microsoft);
         app.UseKestrel(o => o.Listen(IPAddress.Loopback, 0)); using var client = app.CreateClient(new() { AllowAutoRedirect = false });
         var upstream = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single().TrimEnd('/');
         await using var proxy = await SyntheticTlsProxy.Start(shared.Workspace, upstream, app.ControlToken, cert);
         app.Services.GetRequiredService<IOptions<MicrosoftSettings>>().Value.PublicOrigin = proxy.Origin;
         var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("TDV2_TEST_NODE") ?? "node") { WorkingDirectory = Path.Combine(shared.Workspace, "ClientApp"), UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
-        start.ArgumentList.Add(Environment.GetEnvironmentVariable("TDV2_TEST_PUBLIC_ENTRY_UI")=="1" ? "tests/browser/public-entry-native.mjs" : Environment.GetEnvironmentVariable("TDV2_TEST_SESSION_UI")=="1" ? "tests/browser/session-expiry-native.mjs" : populationOnly ? "tests/browser/digital-population-ui.mjs" : sitesOnly ? "tests/browser/sites-native.mjs" : "tests/browser/competencias-native.mjs"); start.Environment["TDV2_BROWSER_ORIGIN"] = proxy.Origin; start.Environment["TDV2_BROWSER_KEY"] = app.ControlToken; start.Environment["TDV2_BROWSER_ARTIFACTS"] = shared.Artifacts;
+        start.ArgumentList.Add(browserScript ?? (Environment.GetEnvironmentVariable("TDV2_TEST_PUBLIC_ENTRY_UI")=="1" ? "tests/browser/public-entry-native.mjs" : Environment.GetEnvironmentVariable("TDV2_TEST_SESSION_UI")=="1" ? "tests/browser/session-expiry-native.mjs" : populationOnly ? "tests/browser/digital-population-ui.mjs" : sitesOnly ? "tests/browser/sites-native.mjs" : "tests/browser/competencias-native.mjs")); start.Environment["TDV2_BROWSER_ORIGIN"] = proxy.Origin; start.Environment["TDV2_BROWSER_KEY"] = app.ControlToken; start.Environment["TDV2_BROWSER_ARTIFACTS"] = shared.Artifacts;
         start.Environment.Remove("TDV2_TEST_CONNECTION"); start.Environment.Remove("PGPASSWORD");
         using var process = Process.Start(start)!;
         async Task Forward(StreamReader reader) { while (await reader.ReadLineAsync() is { } line) Console.WriteLine(line); }
@@ -643,7 +644,7 @@ internal sealed partial class DigitalTests(NativeDatabase shared)
             await Nexo("INSERT INTO fixture_suspensions VALUES(10)");
         if (scenario is "unavailable" or "failed") await Nexo("REVOKE SELECT ON nexo_usuarios FROM cd_native_nexo");
     }
-    private sealed class DigitalBrowserControls(DigitalTests suite, string token) : IStartupFilter
+    private sealed class DigitalBrowserControls(DigitalTests suite, string token, FakeMicrosoft microsoft) : IStartupFilter
     {
         public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
         {
@@ -657,6 +658,19 @@ internal sealed partial class DigitalTests(NativeDatabase shared)
                 }
                 switch (action.Value)
                 {
+                    case "/mide-supervisor" or "/mide-guia" or "/mide-glosario" when suite.mideFixturePublication is { } publication && HttpMethods.IsPost(http.Request.Method):
+                        var (address, id) = action.Value switch {
+                            "/mide-guia" => ("guia-mide@uacj.mx","a1000000-0000-4000-8000-000000000042"),
+                            "/mide-glosario" => ("glosario-mide@uacj.mx","a1000000-0000-4000-8000-000000000043"),
+                            _ => ("supervision-mide@uacj.mx","a1000000-0000-4000-8000-000000000041")
+                        };
+                        if (action == "/mide-guia")
+                            await Sql(publication,"DELETE FROM fixture_module_roles WHERE rol_id=18 AND modulo_id NOT IN (SELECT id FROM fixture_modules WHERE clave='guia')");
+                        if (action == "/mide-glosario")
+                            await Sql(publication,"DELETE FROM fixture_module_roles WHERE rol_id=17 AND modulo_id NOT IN (SELECT id FROM fixture_modules WHERE clave='glosario')");
+                        microsoft.Email = microsoft.Mail = address;
+                        microsoft.Id = id;
+                        break;
                     case "/generation-failure": http.RequestServices.GetRequiredService<DigitalControlFailure>().Enabled = http.Request.Query["enabled"] == "true"; break;
                     case "/population-unavailable": await suite.Nexo("UPDATE fixture_users SET origen_ur='multiple',\"ID_UR\"=NULL WHERE usuario_id=21"); break;
                     case "/population-available": await suite.Nexo("UPDATE fixture_users SET origen_ur='adscripcion',\"ID_UR\"='A3' WHERE usuario_id=21"); break;

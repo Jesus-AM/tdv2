@@ -38,7 +38,7 @@ export default function AccesoRestringido() {
                         {props.access?.status === 503 && <Button
                             variant="outlined"
                             startIcon={<Refresh />}
-                            onClick={() => router.visit(digital ? '/competencias-digitales' : props.routes.inicio)}
+                            onClick={() => router.visit(url.startsWith('/mide') ? url : digital ? '/competencias-digitales' : props.routes.inicio)}
                         >
                             Reintentar acceso
                         </Button>}
