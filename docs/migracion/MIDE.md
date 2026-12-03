@@ -2,6 +2,21 @@
 
 MIDE se sirve desde `https://transformaciondigital.uacj.mx/mide`. Comparte el inicio Microsoft y las dos horas de sesión de TDV2. «Mi espacio» consulta la publicación de cada sitio. Cuando la persona tiene Administración asignada, `/mide` abre su ruta publicada. En su ausencia abre Guía de uso o Glosario según el orden de Nexo. Quien carece de los tres recibe el estado de acceso con regreso a «Mi espacio». Con acceso exclusivo a MIDE se puede entrar desde el primer inicio de sesión.
 
+## Navegación entre módulos y guardado en Administración
+
+Los enlaces del menú conservan sus rutas publicadas por Nexo. En la pestaña actual, el navegador pide los datos del módulo al servidor y React cambia el contenido principal. El lateral conserva su nodo, el logotipo y la cuenta. El Glosario abierto desde la Guía sigue siendo un diálogo. Al cerrarlo se recuperan el foco y la posición de lectura.
+
+Los botones de guardado comparan los datos del formulario con la última edición confirmada. Los catálogos en tabla envían las filas modificadas, las altas y las bajas en un lote. Las fichas distinguen los cambios de campos, pesos y evaluación anual. Buscar, cambiar el formato de un JSON equivalente o devolver los valores a su estado anterior deja el formulario sin cambios. Durante el envío se muestra «Guardando…». Una respuesta fallida conserva el borrador.
+
+| Parte de la revisión | Archivos |
+|---|---|
+| Navegación e interacción del Glosario | `ClientApp/resources/js/pages/Mide.tsx` y `ClientApp/resources/js/mide/Glossary.tsx` |
+| Comparación y envío | `catalog.ts`, `useCatalogDraft.tsx`, `SaveButton.tsx` y `Administration.tsx`, bajo `ClientApp/resources/js/mide/` |
+| Formularios y diálogos de Administración | `InlineCatalog.tsx`, `InstitutionalCatalogs.tsx`, `AdvancedCatalog.tsx`, `CatalogEditor.tsx`, `Review.tsx`, `Indicator.tsx`, `IndicatorDesign.tsx` y `RecordDetail.tsx` del mismo directorio |
+| Estados visuales | `ClientApp/resources/css/mide-administration.css` |
+| Pruebas en Edge | `ClientApp/tests/browser/mide-native.mjs`, `mide-navigation-drafts.mjs` y `mide-admin-guardados.mjs` del mismo directorio |
+| Documentación | `docs/migracion/MIDE.md` y `ESTADO_MIGRACION.md` |
+
 ## Vencimiento y nueva entrada
 
 El límite es de 120 minutos desde el inicio original. En la reproducción con Edge, adelantar el temporizador de la pestaña bastaba para salir a `/` aunque `POST /session/expire` respondiera 200. Un anuncio atrasado de otra pestaña también podía enviar la sesión nueva a la portada. Ahora la pestaña coteja su propia sesión con el servidor. Si alcanzó el límite estimado y no obtiene respuesta, cubre la vista privada y reintenta la comprobación. Una respuesta vigente permite retomar la vista con el vencimiento original.

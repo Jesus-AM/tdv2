@@ -55,18 +55,18 @@ export default function RecordDetail({ row, name, rows, canEdit, close, edit, fo
             maxWidth={false}
             className="mide-dialog admin-record-dialog"
             aria-labelledby="mide-detail-title"
-            onClose={close}
+            onClose={busy ? undefined : close}
         >
             <DialogTitle id="mide-detail-title">
                 <small>
                     {row.id} · {indicator ? 'Indicador' : 'Acción'} {policy ? 'de la Política' : 'del Plan'} · {row.state}
                 </small>
                 {row.name}
-                <button aria-label="Cerrar" onClick={close}>
+                <button aria-label="Cerrar" onClick={close} disabled={busy}>
                     ×
                 </button>
             </DialogTitle>
-            <DialogContent>
+            <DialogContent inert={busy}>
                 {indicator ? (
                     <>
                         <p>
@@ -211,11 +211,11 @@ export default function RecordDetail({ row, name, rows, canEdit, close, edit, fo
                 </details>
             </DialogContent>
             <DialogActions>
-                {canEdit && <button onClick={() => edit()}>{indicator ? 'Ajustar pesos y acciones' : 'Editar acción'}</button>}
+                {canEdit && <button disabled={busy} onClick={() => edit()}>{indicator ? 'Ajustar pesos y acciones' : 'Editar acción'}</button>}
                 {navigation.some((module) => module.key === (policy ? 'politica' : 'plan')) && (
                     <button disabled>{policy ? 'Ver en la Política' : 'Ver en el Plan'}</button>
                 )}
-                <button className="mide-primary" onClick={close}>
+                <button className="mide-primary" disabled={busy} onClick={close}>
                     Cerrar
                 </button>
             </DialogActions>

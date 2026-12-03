@@ -49,9 +49,9 @@ export default function Review({
         <div className="mide-review">
             <Summary rows={rows} />
             <p className="mide-note">
-                Ratifica cada <b>indicador</b> y sus <b>acciones</b>. Revisa también los pesos: deben reflejar la importancia de cada
-                acción y sumar 100 %. <b>En validación</b> retira el elemento de los avances sin borrarlo. Los cambios se guardan al
-                momento y quedan en la bitácora.
+                Ratifica cada <b>indicador</b> y sus <b>acciones</b>. Revisa también los pesos: deben reflejar la importancia de
+                cada acción y sumar 100 %. <b>En validación</b> retira el elemento de los avances sin borrarlo. Los cambios se
+                guardan al momento y quedan en la bitácora.
             </p>
             <div className="mide-filters">
                 <select aria-label="Alcance" value={scope} onChange={(e) => setScope(e.target.value)}>
@@ -111,7 +111,8 @@ export default function Review({
                             <header>
                                 <div>
                                     <small>
-                                        {policy ? 'Lineamiento' : 'Meta'} {i.parent} · {parents.find((p) => p.id === i.parent)?.name}
+                                        {policy ? 'Lineamiento' : 'Meta'} {i.parent} ·{' '}
+                                        {parents.find((p) => p.id === i.parent)?.name}
                                     </small>
                                     <h2>
                                         {i.id} {i.name}
@@ -141,7 +142,10 @@ export default function Review({
                                     )}
                                     {canEdit && (
                                         <button
-                                            disabled={busy}
+                                            disabled={
+                                                busy ||
+                                                (i.state === 'Ratificado' && children.every((a) => a.state !== 'Propuesto'))
+                                            }
                                             onClick={() => void commit({ operation: 'bulk', table, id: i.id, area })}
                                         >
                                             Ratificar indicador y acciones

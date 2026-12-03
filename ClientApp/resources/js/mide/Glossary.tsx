@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState } from 'react';
 import axios from 'axios';
 import { Alert, Dialog, DialogActions, DialogContent, DialogTitle } from '@mui/material';
 import type { Row } from './catalog';
+import { router } from '@/lib/navigation';
 
 export function Glossary({ terms, groupFilter = false }: { terms: Row[]; groupFilter?: boolean }) {
     const [query, setQuery] = useState(''),
@@ -111,7 +112,16 @@ export function GlossaryDialog({
             </DialogContent>
             <DialogActions>
                 {editPath && terms && (
-                    <a className="mide-support-button" href={editPath}>
+                    <a
+                        className="mide-support-button"
+                        href={editPath}
+                        onClick={(e) => {
+                            if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+                            e.preventDefault();
+                            close();
+                            router.visit(editPath);
+                        }}
+                    >
                         Editar glosario
                     </a>
                 )}

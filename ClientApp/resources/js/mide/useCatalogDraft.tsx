@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Change, Commit, Row, Rows, Schema } from './catalog';
+import { changedRow, validRow, type Change, type Commit, type Row, type Rows, type Schema } from './catalog';
 export type CatalogProps = {
     name: string;
     rows: Rows;
@@ -11,17 +11,19 @@ export type CatalogProps = {
     onDirtyGoals: (dirty: boolean) => void;
     showActions: (query: string) => void;
 };
-export function useCatalogDraft(name: string, rows: Rows, commit: Commit) {
+export function useCatalogDraft(name: string, { rows, schema, commit, modified }: CatalogProps) {
     const [patch, setPatch] = useState<Record<string, Row>>({});
     const [removed, setRemoved] = useState<string[]>([]);
     const original = rows[name];
     const byId = new Map(original.map((r) => [r.id, r]));
     const all = [...original.map((r) => ({ ...r, ...patch[r.id] })), ...Object.values(patch).filter((r) => !byId.has(r.id))];
     const list = all.filter((r) => !removed.includes(r.id));
-    const updated = Object.values(patch)
-        .filter((r) => !removed.includes(r.id))
-        .map((r) => ({ ...byId.get(r.id), ...r }));
+    const updated = list.filter((r) => patch[r.id] && changedRow(r, byId.get(r.id), schema[name]));
     const dirty = updated.length > 0 || removed.length > 0;
+    const valid = updated.every((r) => validRow(r, schema[name]));
+    const originalIds = schema[name].originalIds;
+    const changedFromOriginal =
+        modified[name].length > 0 || original.length !== originalIds.length || originalIds.some((id) => !byId.has(id));
     function set(id: string, fields: Row) {
         setPatch((p) => ({ ...p, [id]: { ...p[id], id, ...fields } }));
     }
@@ -34,6 +36,7 @@ export function useCatalogDraft(name: string, rows: Rows, commit: Commit) {
         setRemoved([]);
     }
     async function save(change?: Change) {
+        if (!change && (!dirty || !valid)) return false;
         if (await commit(change ?? { operation: 'catalog', table: name, updated, removed })) {
             discard();
             return true;
@@ -41,11 +44,8 @@ export function useCatalogDraft(name: string, rows: Rows, commit: Commit) {
         return false;
     }
     async function reset() {
-        if (
-            window.confirm('¿Restablecer los valores originales de este catálogo?') &&
-            (await commit({ operation: 'resetTable', table: name }))
-        )
-            discard();
+        if ((!dirty && !changedFromOriginal) || !window.confirm('¿Restablecer los valores originales de este catálogo?')) return;
+        if (!changedFromOriginal || (await commit({ operation: 'resetTable', table: name }))) discard();
     }
     function move(group: Row[], from: number, to: number) {
         if (!group[to]) return;
@@ -56,7 +56,7 @@ export function useCatalogDraft(name: string, rows: Rows, commit: Commit) {
             ...Object.fromEntries(next.map((r, i) => [r.id, { ...p[r.id], id: r.id, order: String(i + 1) }])),
         }));
     }
-    return { list, all, updated, removed, dirty, set, remove, discard, save, reset, move };
+    return { list, all, updated, removed, dirty, valid, changedFromOriginal, set, remove, discard, save, reset, move };
 }
 export type Batch = ReturnType<typeof useCatalogDraft>;
 export function Field({

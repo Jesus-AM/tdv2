@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Tag } from './AdminFields';
 import type { CatalogProps } from './useCatalogDraft';
+import { sameDocument } from './catalog';
+import SaveButton from './SaveButton';
 const parts: Record<string, string[]> = {
     asig: [
         'pilares',
@@ -27,8 +29,7 @@ const parts: Record<string, string[]> = {
 };
 export default function AdvancedCatalog(p: CatalogProps) {
     const [name, setName] = useState('politica'),
-        [draft, setDraft] = useState<string | null>(null),
-        [error, setError] = useState('');
+        [draft, setDraft] = useState<string | null>(null);
     const tables = parts[name],
         framework = tables[0] === 'marcos';
     function source() {
@@ -43,18 +44,21 @@ export default function AdvancedCatalog(p: CatalogProps) {
         }
         return tables.length === 1 ? p.rows[tables[0]] : Object.fromEntries(tables.map((k) => [k, p.rows[k]]));
     }
-    async function save(reset = false) {
-        if (reset && !window.confirm('¿Restablecer el catálogo ' + name + '?')) return;
-        let document;
+    const confirmed = source();
+    let document: unknown,
+        invalid = false;
+    if (draft !== null) {
         try {
-            if (!reset) document = JSON.parse(draft ?? '');
+            document = JSON.parse(draft);
         } catch {
-            setError('Escribe un documento JSON válido.');
-            return;
+            invalid = true;
         }
+    }
+    const dirty = draft !== null && !invalid && !sameDocument(document, confirmed);
+    async function save(reset = false) {
+        if (reset ? !window.confirm('¿Restablecer el catálogo ' + name + '?') : !dirty) return;
         if (await p.commit({ operation: reset ? 'resetSettings' : 'settings', table: name, document })) {
             setDraft(null);
-            setError('');
         }
     }
     const changed = framework
@@ -69,9 +73,9 @@ export default function AdvancedCatalog(p: CatalogProps) {
         <section className="mide-panel admin-block">
             <h2>Edición avanzada de catálogos</h2>
             <p className="admin-sub">
-                Cualquier catálogo de la herramienta, en formato JSON: textos de la Política y del Plan, comités, objetivos, áreas de
-                la DGTI, PIDE, DGESUI, instrumentos, tablero o fases. Se valida antes de guardar y siempre puedes restablecer el
-                original.
+                Cualquier catálogo de la herramienta, en formato JSON: textos de la Política y del Plan, comités, objetivos, áreas
+                de la DGTI, PIDE, DGESUI, instrumentos, tablero o fases. Se valida antes de guardar y siempre puedes restablecer
+                el original.
             </p>
             <div className="mide-filters">
                 <select
@@ -80,7 +84,6 @@ export default function AdvancedCatalog(p: CatalogProps) {
                     onChange={(e) => {
                         setName(e.target.value);
                         setDraft(null);
-                        setError('');
                     }}
                 >
                     {Object.keys(parts).map((k) => (
@@ -93,19 +96,19 @@ export default function AdvancedCatalog(p: CatalogProps) {
                 <textarea
                     className="admin-code"
                     aria-label="Catálogo JSON"
-                    value={draft ?? JSON.stringify(source(), null, 2)}
+                    value={draft ?? JSON.stringify(confirmed, null, 2)}
                     rows={14}
                     onChange={(e) => setDraft(e.target.value)}
                 />
             ) : (
-                <pre className="admin-code">{JSON.stringify(source(), null, 2)}</pre>
+                <pre className="admin-code">{JSON.stringify(confirmed, null, 2)}</pre>
             )}
-            {error && <p role="alert">{error}</p>}
+            {invalid && <p role="alert">Escribe un documento JSON válido.</p>}
             {p.canEdit && (
                 <div className="admin-tools below">
-                    <button className="mide-primary" disabled={draft === null || p.busy} onClick={() => void save()}>
+                    <SaveButton busy={p.busy} enabled={dirty} save={() => save()}>
                         Guardar {name}
-                    </button>
+                    </SaveButton>
                     {changed && (
                         <button disabled={p.busy} onClick={() => void save(true)}>
                             Restablecer original

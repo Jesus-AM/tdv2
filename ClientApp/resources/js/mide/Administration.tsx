@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { router } from '@/lib/navigation';
+import { sessionIsEnding } from '@/lib/session-lifetime-client';
 import axios from 'axios';
 import { Alert, Portal, Snackbar } from '@mui/material';
 import InlineCatalog, { inlineCatalogs } from './InlineCatalog';
@@ -13,6 +15,10 @@ export default function Administration({ schema, initial, canEdit }: { schema: S
     const [tab, setTab] = useState(() =>
         new URLSearchParams(window.location.search).get('pestana') === 'glosario' ? 'glosario' : 'ratificacion',
     );
+    useEffect(() => {
+        setView(initial);
+        if (new URLSearchParams(window.location.search).get('pestana') === 'glosario') setTab('glosario');
+    }, [initial]);
     const [busy, setBusy] = useState(false),
         [error, setError] = useState(''),
         [notice, setNotice] = useState('');
@@ -21,6 +27,25 @@ export default function Administration({ schema, initial, canEdit }: { schema: S
         setNotice('');
     }
     const [dirtyGoals, setDirtyGoals] = useState(false);
+    const sending = useRef(false);
+    useEffect(() => {
+        if (!dirtyGoals && !busy) return;
+        const stop = router.on('before', (e) => {
+            if (
+                sending.current ||
+                (dirtyGoals && !window.confirm('Tienes cambios sin guardar en Metas del Plan. ¿Descartarlos?'))
+            )
+                e.preventDefault();
+        });
+        const unload = (e: BeforeUnloadEvent) => {
+            if (!sessionIsEnding()) e.preventDefault();
+        };
+        window.addEventListener('beforeunload', unload);
+        return () => {
+            stop();
+            window.removeEventListener('beforeunload', unload);
+        };
+    }, [dirtyGoals, busy]);
     function select(key: string) {
         if (key !== tab && dirtyGoals && !window.confirm('Tienes cambios sin guardar en Metas del Plan. ¿Descartarlos?'))
             return false;
@@ -30,7 +55,8 @@ export default function Administration({ schema, initial, canEdit }: { schema: S
         return true;
     }
     async function commit(input: Change) {
-        if (busy || !canEdit) return false;
+        if (sending.current || !canEdit) return false;
+        sending.current = true;
         clear();
         setBusy(true);
         try {
@@ -49,6 +75,7 @@ export default function Administration({ schema, initial, canEdit }: { schema: S
             );
             return false;
         } finally {
+            sending.current = false;
             setBusy(false);
         }
     }

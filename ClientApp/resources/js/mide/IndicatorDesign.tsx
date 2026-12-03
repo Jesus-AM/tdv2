@@ -2,9 +2,14 @@ import { useState } from 'react';
 import type { Commit, Row } from './catalog';
 import { years } from './CatalogTable';
 import { Tag } from './AdminFields';
+import SaveButton from './SaveButton';
 
 const criteria = [
-    ['per', 'Pertinencia', '¿El indicador y sus acciones responden a las necesidades de la UACJ y a lo que establece el Anexo 3?'],
+    [
+        'per',
+        'Pertinencia',
+        '¿El indicador y sus acciones responden a las necesidades de la UACJ y a lo que establece el Anexo 3?',
+    ],
     ['coh', 'Coherencia', '¿Es compatible con el PIDE, el POA y el informe DGESUI, y no duplica otra medición?'],
     ['efc', 'Eficacia', '¿Se alcanzó la meta del año? ¿Las acciones produjeron lo previsto?'],
     ['efi', 'Eficiencia', '¿El tiempo y los recursos empleados fueron razonables para lo logrado?'],
@@ -35,8 +40,18 @@ export function AnnualEvaluation({
     const value = draft ?? persisted,
         scores = Object.values(persisted.scores).filter((s) => s > 0);
     const summary = scores.length ? (scores.reduce((n, s) => n + s, 0) / scores.length).toFixed(1) + ' de 4' : 'sin evaluar';
+    const dirty = value.note.trim() !== persisted.note || criteria.some(([k]) => value.scores[k] !== persisted.scores[k]);
     async function save() {
-        if (await commit({ operation: 'evaluation', table, id: row.id, document: value })) setDraft(null);
+        if (
+            dirty &&
+            (await commit({
+                operation: 'evaluation',
+                table,
+                id: row.id,
+                document: { scores: value.scores, note: value.note.trim() },
+            }))
+        )
+            setDraft(null);
     }
     return (
         <details>
@@ -100,9 +115,14 @@ export function AnnualEvaluation({
                             onChange={(e) => setDraft({ ...value, note: e.target.value })}
                         />
                     </label>
-                    <button className="mide-primary" disabled={busy} onClick={() => void save()}>
-                        Guardar evaluación {year}
-                    </button>
+                    <div className="mide-row-actions">
+                        <button type="button" disabled={busy || !draft} onClick={() => setDraft(null)}>
+                            Cancelar
+                        </button>
+                        <SaveButton busy={busy} enabled={dirty} save={save}>
+                            Guardar evaluación {year}
+                        </SaveButton>
+                    </div>
                 </>
             ) : (
                 persisted.note && <p>{persisted.note}</p>
@@ -140,7 +160,11 @@ export function smartChecks(
         : [
               ['E · Específico', 'Nombre que dice qué se mide, con unidad de medida', words >= 3 && !!row.unit],
               ['M · Medible', 'Fórmula de cálculo y unidad', row.formula.trim().length > 8 && !!row.unit],
-              ['A · Alcanzable', 'Línea base registrada para calibrar la meta', !!row.baseline || row.unit.startsWith('Entregable')],
+              [
+                  'A · Alcanzable',
+                  'Línea base registrada para calibrar la meta',
+                  !!row.baseline || row.unit.startsWith('Entregable'),
+              ],
               ['R · Relevante', 'Vínculo con un lineamiento de la Política y con su indicador', !!row.lines && related],
               ['T · Temporal', 'Meta por año y periodicidad de medición', due && !!row.frequency],
               ['V · Verificable', 'Medio de verificación y responsable', !!row.evidence && !!row.owner],

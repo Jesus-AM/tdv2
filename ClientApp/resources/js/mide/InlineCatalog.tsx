@@ -3,6 +3,7 @@ import { Responsible, RecordStatus, Tag } from './AdminFields';
 import { useCatalogDraft, Field, type CatalogProps } from './useCatalogDraft';
 import { matches, type Row } from './catalog';
 import { ConfigurationPanel, AccountabilityPanel } from './InstitutionalCatalogs';
+import SaveButton from './SaveButton';
 
 export const inlineCatalogs = ['pilares', 'metas', 'glosario', 'priorizacion', 'rendicion', 'configuracion'];
 export default function InlineCatalog(props: CatalogProps) {
@@ -21,8 +22,9 @@ export default function InlineCatalog(props: CatalogProps) {
             return <Goals {...props} />;
     }
 }
-function GlossaryEditor({ name, rows, commit, canEdit, busy, modified, schema }: CatalogProps) {
-    const d = useCatalogDraft(name, rows, commit),
+function GlossaryEditor(p: CatalogProps) {
+    const { name, rows, canEdit, busy } = p;
+    const d = useCatalogDraft(name, p),
         [q, setQ] = useState(''),
         empty = { name: '', definition: '', group: '' },
         [entry, setEntry] = useState(empty);
@@ -35,10 +37,6 @@ function GlossaryEditor({ name, rows, commit, canEdit, busy, modified, schema }:
         d.set(id, { name: entry.name.trim(), definition: entry.definition.trim(), group: entry.group.trim() || 'Otros términos' });
         setEntry(empty);
     }
-    const changed =
-        modified.glosario?.length ||
-        rows.glosario.length !== schema.glosario.originalIds.length ||
-        rows.glosario.some((r) => !schema.glosario.originalIds.includes(r.id));
     return (
         <div>
             <p className="mide-note">
@@ -59,10 +57,10 @@ function GlossaryEditor({ name, rows, commit, canEdit, busy, modified, schema }:
             </div>
             {canEdit && (
                 <div className="admin-tools">
-                    <button className="mide-primary" disabled={busy || !d.dirty} onClick={() => void d.save()}>
+                    <SaveButton busy={busy} enabled={d.dirty && d.valid} save={() => d.save()}>
                         Guardar glosario
-                    </button>
-                    {!!changed && (
+                    </SaveButton>
+                    {d.changedFromOriginal && (
                         <button onClick={() => void d.reset()} disabled={busy}>
                             Restablecer original
                         </button>
@@ -156,8 +154,9 @@ function GlossaryEditor({ name, rows, commit, canEdit, busy, modified, schema }:
         </div>
     );
 }
-function Priority({ name, rows, commit, canEdit, busy }: CatalogProps) {
-    const d = useCatalogDraft(name, rows, commit);
+function Priority(p: CatalogProps) {
+    const { canEdit, busy } = p;
+    const d = useCatalogDraft(p.name, p);
     return (
         <div>
             <p className="mide-note">
@@ -200,10 +199,10 @@ function Priority({ name, rows, commit, canEdit, busy }: CatalogProps) {
                 </div>
                 {canEdit && (
                     <div className="admin-tools below">
-                        <button className="mide-primary" disabled={busy || !d.dirty} onClick={() => void d.save()}>
+                        <SaveButton busy={busy} enabled={d.dirty && d.valid} save={() => d.save()}>
                             Guardar pesos
-                        </button>
-                        <button disabled={busy} onClick={() => void d.reset()}>
+                        </SaveButton>
+                        <button disabled={busy || (!d.dirty && !d.changedFromOriginal)} onClick={() => void d.reset()}>
                             Pesos iguales
                         </button>
                     </div>
@@ -213,7 +212,7 @@ function Priority({ name, rows, commit, canEdit, busy }: CatalogProps) {
     );
 }
 function Pillars(p: CatalogProps) {
-    const d = useCatalogDraft(p.name, p.rows, p.commit),
+    const d = useCatalogDraft(p.name, p),
         edit = p.canEdit ? d.set : undefined;
     const options = p.schema.pilares.fields.find((f) => f.key === 'areas')!.choices!;
     return (
@@ -275,10 +274,10 @@ function Pillars(p: CatalogProps) {
             </div>
             {p.canEdit && (
                 <div className="admin-tools below">
-                    <button className="mide-primary" disabled={p.busy || !d.dirty} onClick={() => void d.save()}>
+                    <SaveButton busy={p.busy} enabled={d.dirty && d.valid} save={() => d.save()}>
                         Guardar pilares
-                    </button>
-                    <button disabled={p.busy} onClick={() => void d.reset()}>
+                    </SaveButton>
+                    <button disabled={p.busy || (!d.dirty && !d.changedFromOriginal)} onClick={() => void d.reset()}>
                         Restablecer pilares originales
                     </button>
                 </div>
@@ -287,7 +286,7 @@ function Pillars(p: CatalogProps) {
     );
 }
 function Goals(p: CatalogProps) {
-    const d = useCatalogDraft(p.name, p.rows, p.commit),
+    const d = useCatalogDraft(p.name, p),
         rows = p.rows;
     useEffect(() => {
         p.onDirtyGoals(d.dirty);
@@ -390,13 +389,13 @@ function Goals(p: CatalogProps) {
             })}
             {p.canEdit && (
                 <div className="admin-tools admin-sticky">
-                    <button className="mide-primary" disabled={p.busy || !d.dirty} onClick={() => void d.save()}>
+                    <SaveButton busy={p.busy} enabled={d.dirty && d.valid} save={() => d.save()}>
                         Guardar cambios
-                    </button>
+                    </SaveButton>
                     <button disabled={!d.dirty} onClick={d.discard}>
                         Descartar cambios
                     </button>
-                    <button disabled={p.busy} onClick={() => void d.reset()}>
+                    <button disabled={p.busy || (!d.dirty && !d.changedFromOriginal)} onClick={() => void d.reset()}>
                         Restablecer metas originales
                     </button>
                 </div>

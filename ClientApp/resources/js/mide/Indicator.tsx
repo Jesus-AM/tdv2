@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Alert, Dialog, DialogActions, DialogContent, DialogTitle } from '@mui/material';
 import type { Commit, Row, Rows, Schema } from './catalog';
-import { states } from './catalog';
+import { sameField, states, validField } from './catalog';
+import SaveButton from './SaveButton';
 import { years } from './CatalogTable';
 
 export type EditorAccess = {
@@ -55,18 +56,11 @@ export default function Indicator({
         [newWeight, setNewWeight] = useState('0'),
         [newOwner, setNewOwner] = useState('');
     const status = Object.fromEntries(actions.map((a) => [a.id, a.state]));
-    const [weights, setWeights] = useState(() => {
-        const sum = existing.filter((a) => a.state !== 'En validación').reduce((n, a) => n + Number(a.weight), 0);
-        return Object.fromEntries(
-            existing.map((a) => [
-                a.id,
-                sum > 0 && Math.abs(sum - 100) > 0.01 ? String(Math.round((Number(a.weight) * 1000) / sum) / 10) : a.weight,
-            ]),
-        );
-    });
+    const [weightEdits, setWeights] = useState<Record<string, string>>({});
+    const weights = Object.fromEntries(actions.map((a) => [a.id, weightEdits[a.id] ?? a.weight]));
     const active = actions.filter((a) => status[a.id] !== 'En validación');
     const sum = active.reduce((n, a) => n + Number(weights[a.id]), 0);
-    const changed = active.some((a) => weights[a.id] !== a.weight);
+    const weightChanged = active.some((a) => Number(weights[a.id]) !== Number(a.weight));
     const policy = table === 'indicadoresPolitica',
         phase = rows.metas.find((m) => m.id === indicator.parent)?.phase;
     const period =
@@ -83,8 +77,18 @@ export default function Indicator({
                   ? Number(y) >= period[0] && Number(y) <= period[period.length - 1]
                   : y === 'F4'),
     );
+    const editable = schema[table].fields.filter((f) => f.key === 'name' || allYears.some((y) => f.key === 'y' + y));
+    const fields = Object.fromEntries(
+        editable.filter((f) => !sameField(f, draft[f.key], indicator[f.key])).map((f) => [f.key, draft[f.key]]),
+    );
+    const dirty = weightChanged || draft.state !== indicator.state || Object.keys(fields).length > 0;
+    const actionTable = policy ? 'accionesPolitica' : 'accionesPlan';
+    const weightField = schema[actionTable].fields.find((f) => f.key === 'weight')!;
+    const valid =
+        editable.every((f) => validField(f, draft[f.key])) &&
+        active.every((a) => validField(weightField, weights[a.id])) &&
+        (!weightChanged || Math.abs(sum - 100) <= 0.5);
     async function addAction() {
-        const actionTable = policy ? 'accionesPolitica' : 'accionesPlan';
         const prefix = policy ? 'AP' + indicator.parent + '-' : 'A' + indicator.id.replace(/^I/, '') + '.';
         const used = new Set([...rows.accionesPlan, ...rows.accionesPolitica].map((a) => a.id));
         let n = 1;
@@ -111,15 +115,12 @@ export default function Indicator({
             ['y' + allYears[allYears.length - 1]]: newUnit === '%' ? '100' : '1',
         });
         if (!(await commit({ operation: 'create', table: actionTable, id, row }))) return;
-        setWeights({ ...weights, [id]: newWeight });
         setNewName('');
         setNewWeight('0');
         setNewOwner('');
     }
     async function save() {
-        const fields = Object.fromEntries(
-            ['name', ...allYears.map((y) => 'y' + y)].filter((k) => draft[k] !== indicator[k]).map((k) => [k, draft[k]]),
-        );
+        if (!dirty || !valid || !canEdit || busy) return;
         if (
             await commit({
                 operation: 'review',
@@ -129,7 +130,7 @@ export default function Indicator({
                     state: draft.state,
                     actions: status,
                     fields,
-                    ...(changed
+                    ...(weightChanged
                         ? {
                               weights: Object.fromEntries(active.map((a) => [a.id, Number(weights[a.id])])),
                           }
@@ -157,12 +158,16 @@ export default function Indicator({
                     ×
                 </button>
             </DialogTitle>
-            <DialogContent>
+            <DialogContent inert={busy}>
                 <div className="mide-ind-fields">
                     <label>
                         Nombre del indicador
                         {canEdit ? (
-                            <textarea rows={2} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+                            <textarea
+                                rows={2}
+                                value={draft.name}
+                                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                            />
                         ) : (
                             <span>{draft.name}</span>
                         )}
@@ -232,7 +237,7 @@ export default function Indicator({
                                                 max="100"
                                                 step="0.1"
                                                 value={weights[a.id]}
-                                                onChange={(e) => setWeights({ ...weights, [a.id]: e.target.value })}
+                                                onChange={(e) => setWeights({ ...weightEdits, [a.id]: e.target.value })}
                                             />
                                         ) : (
                                             weights[a.id] + ' %'
@@ -251,7 +256,7 @@ export default function Indicator({
                                             onClick={() => {
                                                 const each = Math.floor(1000 / active.length);
                                                 setWeights({
-                                                    ...weights,
+                                                    ...weightEdits,
                                                     ...Object.fromEntries(
                                                         active.map((a, i) => [
                                                             a.id,
@@ -311,12 +316,9 @@ export default function Indicator({
                                 />
                             </label>
                         </div>
-                        <button
-                            disabled={busy || !newName.trim() || !newWeight || Number(newWeight) < 0 || Number(newWeight) > 100}
-                            onClick={() => void addAction()}
-                        >
+                        <SaveButton busy={busy} enabled={!!newName.trim() && validField(weightField, newWeight)} save={addAction}>
                             Agregar acción
-                        </button>{' '}
+                        </SaveButton>{' '}
                         <small>Después puedes completar sus atributos con «Editar» en su ficha.</small>
                     </div>
                 )}
@@ -327,13 +329,9 @@ export default function Indicator({
                     {canEdit ? 'Cancelar' : 'Cerrar'}
                 </button>
                 {canEdit && (
-                    <button
-                        className="mide-primary"
-                        onClick={() => void save()}
-                        disabled={busy || !draft.name.trim() || (active.length > 0 && Math.abs(sum - 100) > 0.5)}
-                    >
+                    <SaveButton busy={busy} enabled={dirty && valid} save={save}>
                         Guardar
-                    </button>
+                    </SaveButton>
                 )}
             </DialogActions>
         </Dialog>

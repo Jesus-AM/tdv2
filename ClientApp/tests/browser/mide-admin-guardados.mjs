@@ -20,8 +20,14 @@ export async function verifyAdministration(page, origin) {
     };
     await open(1);
     const objective = page.getByRole('textbox', { name: 'Vinculación con objetivos · P1', exact: true });
+    const originalObjective = await objective.inputValue();
+    const savePillars = page.getByRole('button', { name: 'Guardar pilares' });
+    await objective.fill('Edición temporal');
+    await expect(savePillars).toBeEnabled();
+    await objective.fill(originalObjective);
+    await expect(savePillars).toBeDisabled();
     await objective.fill('Objetivos de la edición sintética');
-    await save(page.getByRole('button', { name: 'Guardar pilares' }));
+    await save(savePillars);
     await reload(1);
     await expect(objective).toHaveValue('Objetivos de la edición sintética');
     await open(2);
@@ -29,6 +35,31 @@ export async function verifyAdministration(page, origin) {
     await edit.click();
     const field = dialog.getByRole('textbox', { name: 'Temática', exact: true });
     const old = await field.inputValue();
+    const recordSave = dialog.getByRole('button', { name: 'Guardar cambios', exact: true });
+    await expect(recordSave).toBeDisabled();
+    await field.fill('Borrador local');
+    await expect(recordSave).toBeEnabled();
+    await field.fill(old);
+    await expect(recordSave).toBeDisabled();
+    const state = async () => {
+        const res = await page.context().request.get(origin + '/mide/administracion', { headers: { 'X-TDV2-Page': '1' } });
+        return (await res.json()).props.mide.content.view;
+    };
+    const beforeSubmit = await state();
+    let writes = 0;
+    const count = (r) => {
+        if (r.method() === 'POST' && r.url().endsWith('/mide/api/administracion')) writes++;
+    };
+    page.on('request', count);
+    try {
+        await dialog.locator('form').evaluate((form) => form.requestSubmit());
+        const afterSubmit = await state();
+        expect(afterSubmit.version).toBe(beforeSubmit.version);
+        expect(afterSubmit.events).toEqual(beforeSubmit.events);
+        expect(writes).toBe(0);
+    } finally {
+        page.off('request', count);
+    }
     await field.fill('Borrador local');
     await dialog.getByRole('button', { name: 'Cancelar' }).click();
     await expect(edit).toBeFocused();
@@ -39,14 +70,24 @@ export async function verifyAdministration(page, origin) {
     await linked.click();
     await expect(dialog.getByRole('heading', { name: 'Verificación SMART' })).toBeVisible();
     await dialog.locator('summary').filter({ hasText: 'Evaluación anual' }).click();
+    const annual = dialog.getByRole('button', { name: /^Guardar evaluación/ });
+    await expect(annual).toBeDisabled();
+    await dialog.getByLabel('Pertinencia', { exact: true }).selectOption('3');
+    await expect(annual).toBeEnabled();
+    await dialog.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await expect(annual).toBeDisabled();
     await dialog.getByLabel('Pertinencia', { exact: true }).selectOption('3');
     await dialog.getByLabel('Hallazgos y recomendación', { exact: true }).fill('Revisión anual de ensayo');
     await save(dialog.getByRole('button', { name: /^Guardar evaluación/ }));
+    await expect(annual).toBeDisabled();
+    await dialog.getByRole('button', { name: 'Modificar', exact: true }).click();
+    await expect(recordSave).toBeDisabled();
     await page.keyboard.press('Escape');
     await reload(2);
     await linked.click();
     await dialog.locator('summary').filter({ hasText: 'Evaluación anual' }).click();
     await expect(dialog.getByLabel('Pertinencia', { exact: true })).toHaveValue('3');
+    await expect(annual).toBeDisabled();
     await dialog.getByRole('button', { name: 'Modificar', exact: true }).click();
     await expect(dialog.getByLabel('Medio de verificación', { exact: true })).toBeVisible();
     await page.keyboard.press('Escape');
@@ -99,11 +140,18 @@ export async function verifyAdministration(page, origin) {
     const goal = page.getByRole('textbox', { name: 'Nombre de la meta · M1', exact: true });
     const before = await goal.inputValue();
     await goal.fill('Cambio a descartar');
+    const saveGoals = page.getByRole('button', { name: 'Guardar cambios', exact: true });
+    await expect(saveGoals).toBeEnabled();
+    page.once('dialog', (d) => d.dismiss());
+    await page.getByRole('navigation', { name: 'Módulos de MIDE' }).getByRole('link', { name: 'Guía de uso' }).click();
+    await expect(page).toHaveURL(origin + '/mide/administracion');
+    await expect(goal).toHaveValue('Cambio a descartar');
     page.once('dialog', (d) => d.dismiss());
     await open(6);
     await expect(goal).toBeVisible();
     await page.getByRole('button', { name: 'Descartar cambios' }).click();
     await expect(goal).toHaveValue(before);
+    await expect(saveGoals).toBeDisabled();
     await open(9);
     const axis = page.getByRole('textbox', { name: 'Nombre del eje · 1', exact: true }),
         line = page.getByRole('textbox', { name: 'Texto de la línea · 1.2-a', exact: true });
@@ -138,11 +186,13 @@ export async function verifyAdministration(page, origin) {
     await advanced.selectOption('poaUR');
     const json = page.getByLabel('Catálogo JSON');
     await json.fill('{');
-    await page.getByRole('button', { name: 'Guardar poaUR' }).click();
+    await expect(page.getByRole('button', { name: 'Guardar poaUR' })).toBeDisabled();
     await expect(page.getByRole('alert').filter({ hasText: 'JSON válido' })).toBeVisible();
     await reload(11);
     await advanced.selectOption('poaUR');
     const doc = JSON.parse(await json.inputValue());
+    await json.fill(JSON.stringify(doc));
+    await expect(page.getByRole('button', { name: 'Guardar poaUR' })).toBeDisabled();
     doc[0].name = 'Unidad sintética';
     await json.fill(JSON.stringify(doc));
     await save(page.getByRole('button', { name: 'Guardar poaUR' }));

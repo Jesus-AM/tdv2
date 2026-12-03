@@ -5,6 +5,7 @@ import { chromium, expect } from '@playwright/test';
 import { verifyAdministration } from './mide-admin-guardados.mjs';
 import { captureAdministration } from './mide-admin-capturas.mjs';
 import { verifyMideSession } from './mide-session.mjs';
+import { verifyModuleNavigationAndDrafts } from './mide-navigation-drafts.mjs';
 
 const origin = process.env.TDV2_BROWSER_ORIGIN;
 if (!origin?.startsWith('https://127.0.0.1:') || !process.env.TDV2_BROWSER_KEY) throw Error('Se requiere el host sintético aislado.');
@@ -66,6 +67,7 @@ try {
     };
     const top = () => page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
     if (process.env.TDV2_MIDE_CAPTURE_TABS === '1') await captureAdministration(page, join(imageDir, 'pestanas'));
+    await verifyModuleNavigationAndDrafts(page, origin);
     await verifyAdministration(page, origin);
     await expect(menu.locator('button:disabled')).toHaveCount(9);
     await expect(menu.locator('[aria-current=page]')).toHaveText('Administración');
@@ -107,6 +109,8 @@ try {
             await t.click();
             await expect(t).toHaveAttribute('aria-current', 'page');
             assert((await page.locator('.mide-content').innerText()).trim().length > 20);
+            for (const save of await page.locator('.mide-content').getByRole('button', { name: /^Guardar/ }).all())
+                await expect(save).toBeDisabled();
             assert(
                 await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
                 'Desbordamiento en ' + (await t.textContent()),
@@ -197,6 +201,7 @@ try {
     await page.getByRole('button', { name: 'Guardar glosario' }).click();
     await saved();
     await menu.getByRole('link', { name: 'Glosario', exact: true }).click();
+    await expect(page).toHaveURL(origin + '/mide/glosario');
     await page.reload();
     await findTerm(page, newDefinition);
 

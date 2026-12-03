@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Alert, Dialog, DialogActions, DialogContent, DialogTitle } from '@mui/material';
-import { matches, type Commit, type Row, type Rows, type Schema } from './catalog';
+import { changedRow, validRow, matches, type Commit, type Row, type Rows, type Schema } from './catalog';
 import CatalogTable from './CatalogTable';
 import Indicator from './Indicator';
 import RecordFields from './RecordFields';
@@ -58,8 +58,9 @@ export default function CatalogEditor(p: Props) {
         opener.current = null;
         if (el?.isConnected) requestAnimationFrame(() => el.focus({ preventScroll: true }));
     }
-    const [details, setDetails] = useState<{ table: string; row: Row }[]>([]);
-    const detail = details.at(-1);
+    const [selection, setSelection] = useState<{ table: string; id: string } | null>(null);
+    const currentRow = selection && rows[selection.table].find((r) => r.id === selection.id);
+    const detail = selection && currentRow && { table: selection.table, row: currentRow };
     const list = rows[name].filter(
         (r) =>
             matches(r, query) ||
@@ -70,6 +71,13 @@ export default function CatalogEditor(p: Props) {
     );
     const active = rows[name].filter((r) => r.archived === 'Activo'),
         newCount = rows[name].filter((r) => !table.originalIds.includes(r.id)).length;
+    const confirmed = draft && rows[name].find((r) => r.id === draft.id);
+    const canSave =
+        !!draft &&
+        (creating || !!parents.indicator || changedRow(draft, confirmed ?? undefined, table)) &&
+        (creating && name === 'indicadoresPolitica' ? !!draft.parent : validRow(draft, table)) &&
+        (!parents.indicator || validRow(parents.indicator, schema.indicadoresPlan)) &&
+        (!parents.goal || validRow(parents.goal, schema.metas));
     function close() {
         setDraft(null);
         p.onClose?.();
@@ -92,12 +100,20 @@ export default function CatalogEditor(p: Props) {
         if (name === 'indicadoresPolitica') {
             next.parent =
                 rows.lineamientos.find((l) => !rows[name].some((r) => r.parent === l.id && r.archived === 'Activo'))?.id || '';
-            Object.assign(next, { id: next.parent ? 'IP' + next.parent : '', y2026: '25', y2027: '50', y2028: '75', y2030: '100' });
+            Object.assign(next, {
+                id: next.parent ? 'IP' + next.parent : '',
+                y2026: '25',
+                y2027: '50',
+                y2028: '75',
+                y2030: '100',
+            });
         }
         if (name === 'indicadoresPlan') next.id = nextKey('I');
         if (action)
             Object.assign(next, {
-                id: nextKey(policy ? 'AP' + (next.parent || 'IP1.1.1').slice(2) + '-' : 'A' + (next.parent || 'I1').slice(1) + '.'),
+                id: nextKey(
+                    policy ? 'AP' + (next.parent || 'IP1.1.1').slice(2) + '-' : 'A' + (next.parent || 'I1').slice(1) + '.',
+                ),
                 weight: '0',
                 state: 'Propuesto',
                 archived: 'Activo',
@@ -125,6 +141,7 @@ export default function CatalogEditor(p: Props) {
     }
     async function persist(operation: string) {
         if (!draft || busy || !canEdit) return;
+        if ((operation === 'save' || operation === 'create') && !canSave) return;
         if (['delete', 'reset'].includes(operation) && !window.confirm('¿Confirmar el cambio en ' + draft.id + '?')) return;
         let saved = draft;
         if (creating && name === 'indicadoresPolitica') {
@@ -232,7 +249,7 @@ export default function CatalogEditor(p: Props) {
                         related={(table, row) => {
                             p.clear();
                             opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-                            setDetails([{ table, row }]);
+                            setSelection({ table, id: row.id });
                         }}
                     />
                 </>
@@ -255,19 +272,19 @@ export default function CatalogEditor(p: Props) {
                 <RecordDetail
                     key={detail.table + detail.row.id}
                     name={detail.table}
-                    row={rows[detail.table].find((r) => r.id === detail.row.id) ?? detail.row}
+                    row={detail.row}
                     busy={busy}
                     commit={p.commit}
                     error={p.error}
                     rows={rows}
                     canEdit={canEdit}
                     close={() => {
-                        setDetails([]);
+                        setSelection(null);
                         returnToRow();
                     }}
-                    follow={(table, row) => setDetails((stack) => [...stack, { table, row }])}
+                    follow={(table, row) => setSelection({ table, id: row.id })}
                     edit={(design = false) => {
-                        setDetails([]);
+                        setSelection(null);
                         if (design) {
                             setRelated({ ...detail, design: true });
                             return;
@@ -314,7 +331,7 @@ export default function CatalogEditor(p: Props) {
                                 ×
                             </button>
                         </DialogTitle>
-                        <DialogContent>
+                        <DialogContent inert={busy}>
                             <RecordFields
                                 planParent={
                                     name === 'accionesPlan' ? (
@@ -357,8 +374,8 @@ export default function CatalogEditor(p: Props) {
                                 {canEdit ? 'Cancelar' : 'Cerrar'}
                             </button>
                             {canEdit && !(creating && name === 'indicadoresPolitica' && !draft.parent) && (
-                                <button type="submit" className="mide-primary" disabled={busy || !draft.id}>
-                                    {creating ? 'Dar de alta' : 'Guardar cambios'}
+                                <button type="submit" className="mide-primary" disabled={busy || !canSave}>
+                                    {busy ? 'Guardando…' : creating ? 'Dar de alta' : 'Guardar cambios'}
                                 </button>
                             )}
                         </DialogActions>

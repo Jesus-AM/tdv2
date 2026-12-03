@@ -1,5 +1,15 @@
 # Estado de migración TDV2
 
+## 2026-12-03 · Menú persistente y guardado de MIDE
+
+**Implementado.** Administración, Guía de uso y Glosario navegan con el enrutador de TDV2 y conservan el lateral. Las tablas y los diálogos comparan la edición con la respuesta del servidor. Revertir los campos deshabilita el guardado. Un fallo conserva el borrador y un envío pendiente bloquea duplicados. [Archivos modificados](docs/migracion/MIDE.md#navegación-entre-módulos-y-guardado-en-administración).
+
+**Probado localmente.** En Edge a 1280 × 640 y 390 × 844 se comprobó la identidad del lateral, la navegación sin solicitudes de documento, Atrás y Adelante, el foco de regreso desde el Glosario, el guardado de un término tras un fallo 503 simulado y la reversión de campos en la ficha I1. La persistencia tras recargar se verificó con PostgreSQL desechable.
+
+El ensayo `native-postgres-20261203-171007-020f0e1f` terminó con cuatro cuentas sintéticas y cero fallos. Incluyó Ctrl+clic en escritorio, las 14 pestañas como Administrador y Supervisor, el rechazo de escritura del Supervisor, el vencimiento de sesión y la comprobación de versión y bitácora al intentar enviar un formulario intacto. Después de guardar la evaluación anual, «Modificar» abrió la ficha con «Guardar» deshabilitado. Pasaron `npm --prefix ClientApp run types:check`, `npm --prefix ClientApp run build`, las 106 pruebas de `npm --prefix ClientApp run test:forms` y la compilación Release de `tests/TDV2.NativeVerification`. Para repetir el recorrido, usar `scripts/Test-NativePostgres.ps1 -DirectStart -DigitalOnly -SkipBrowser -NoBuild` con `TDV2_TEST_CASE_PREFIX=MIDE:` y `TDV2_TEST_MIDE_BROWSER=1` después de compilar.
+
+**Pendiente institucional.** La comprobación con la publicación de Nexo y las cuentas reales corresponde al operador.
+
 ## 2026-12-02 · Vencimiento y reentrada de MIDE
 
 **Implementado.** La navegación a un documento de MIDE después del vencimiento usa el retorno local validado de `/connect`. Las comprobaciones del temporizador y los avisos entre pestañas se contrastan con la sesión del servidor. La vista privada queda cubierta mientras se reintenta una comprobación pendiente en el límite.

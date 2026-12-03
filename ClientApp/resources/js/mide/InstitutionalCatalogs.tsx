@@ -3,7 +3,8 @@ import type { ReactNode } from 'react';
 import { AreaButtons } from './AdminFields';
 import AdvancedCatalog from './AdvancedCatalog';
 import { Field, useCatalogDraft, type CatalogProps } from './useCatalogDraft';
-import type { Row } from './catalog';
+import { changedRow, sameDocument, type Row } from './catalog';
+import SaveButton from './SaveButton';
 
 function Panel({ title, tools, children }: { title: string; tools?: ReactNode; children: ReactNode }) {
     return (
@@ -51,17 +52,17 @@ function Save({
                     Restablecer
                 </button>
             )}
-            <button className="mide-primary" disabled={p.busy || !dirty} onClick={() => void save()}>
+            <SaveButton busy={p.busy} enabled={dirty} save={save}>
                 {children}
-            </button>
+            </SaveButton>
         </span>
     ) : null;
 }
 export function AccountabilityPanel(p: CatalogProps) {
-    const u = useCatalogDraft('unidades', p.rows, p.commit),
-        axes = useCatalogDraft('ejes', p.rows, p.commit),
-        lines = useCatalogDraft('lineas', p.rows, p.commit),
-        texts = useCatalogDraft('dgesui', p.rows, p.commit);
+    const u = useCatalogDraft('unidades', p),
+        axes = useCatalogDraft('ejes', p),
+        lines = useCatalogDraft('lineas', p),
+        texts = useCatalogDraft('dgesui', p);
     const [entry, setEntry] = useState({ id: '', name: '' }),
         [removed, setRemoved] = useState<string[]>([]);
     const [keys, setKeys] = useState<Record<string, string>>({});
@@ -79,7 +80,7 @@ export function AccountabilityPanel(p: CatalogProps) {
                 table: 'unidades',
                 updated: [
                     ...retained
-                        .filter((r) => keys[r.id] !== undefined || u.updated.some((row) => row.id === r.id))
+                        .filter((r) => keyOf(r.id) !== r.id || u.updated.some((row) => row.id === r.id))
                         .map((r) => ({ ...r, id: keyOf(r.id) })),
                     ...(adding ? [{ id: entry.id.trim(), name: entry.name.trim() }] : []),
                 ],
@@ -91,19 +92,28 @@ export function AccountabilityPanel(p: CatalogProps) {
             setKeys({});
         }
     }
+    const updatedLines = lines.updated
+        .map<Row>((r) => ({
+            ...r,
+            lines: r.lines
+                .split(',')
+                .map((v) => v.trim())
+                .filter(Boolean)
+                .join(','),
+        }))
+        .filter((r) =>
+            changedRow(
+                r,
+                p.rows.lineas.find((original) => original.id === r.id),
+                p.schema.lineas,
+            ),
+        );
     async function pide() {
         if (
             await lines.save({
                 operation: 'pide',
                 axes: axes.updated,
-                updated: lines.updated.map((r) => ({
-                    ...r,
-                    lines: r.lines
-                        .split(',')
-                        .map((v) => v.trim())
-                        .filter(Boolean)
-                        .join(','),
-                })),
+                updated: updatedLines,
             })
         )
             axes.discard();
@@ -122,6 +132,7 @@ export function AccountabilityPanel(p: CatalogProps) {
                         dirty={
                             (u.dirty || adding || !!removed.length || !!renamed.length) &&
                             keysValid &&
+                            retained.every((r) => r.name.trim()) &&
                             (!adding || !!entry.name.trim())
                         }
                         save={units}
@@ -174,7 +185,9 @@ export function AccountabilityPanel(p: CatalogProps) {
                                                     checked={removed.includes(r.id)}
                                                     onChange={(e) =>
                                                         setRemoved(
-                                                            e.target.checked ? [...removed, r.id] : removed.filter((k) => k !== r.id),
+                                                            e.target.checked
+                                                                ? [...removed, r.id]
+                                                                : removed.filter((k) => k !== r.id),
                                                         )
                                                     }
                                                 />{' '}
@@ -214,7 +227,7 @@ export function AccountabilityPanel(p: CatalogProps) {
                 tools={
                     <Save
                         p={p}
-                        dirty={axes.dirty || lines.dirty}
+                        dirty={(axes.dirty || updatedLines.length > 0) && axes.valid && lines.valid}
                         save={pide}
                         reset={[
                             'pide',
@@ -300,7 +313,12 @@ export function AccountabilityPanel(p: CatalogProps) {
             <Panel
                 title="Informe DGESUI · textos del formato"
                 tools={
-                    <Save p={p} dirty={texts.dirty} save={() => texts.save()} reset={['dgesui', ['dgesui'], texts.discard]}>
+                    <Save
+                        p={p}
+                        dirty={texts.dirty && texts.valid}
+                        save={() => texts.save()}
+                        reset={['dgesui', ['dgesui'], texts.discard]}
+                    >
                         Guardar textos
                     </Save>
                 }
@@ -322,7 +340,7 @@ export function AccountabilityPanel(p: CatalogProps) {
     );
 }
 function TextPanel({ p, semaphore }: { p: CatalogProps; semaphore: boolean }) {
-    const d = useCatalogDraft('textos', p.rows, p.commit),
+    const d = useCatalogDraft('textos', p),
         t = p.rows.umbrales[0],
         labels: Record<string, string> = {
             v: 'Desde ' + t.green + ' %',
@@ -335,7 +353,7 @@ function TextPanel({ p, semaphore }: { p: CatalogProps; semaphore: boolean }) {
         <Panel
             title={semaphore ? 'Nombres de la clasificación del semáforo' : 'Textos institucionales'}
             tools={
-                <Save p={p} dirty={d.dirty} save={() => d.save()}>
+                <Save p={p} dirty={d.dirty && d.valid} save={() => d.save()}>
                     {semaphore ? 'Guardar nombres' : 'Guardar textos'}
                 </Save>
             }
@@ -372,17 +390,20 @@ function ManagementPanel({ p, row }: { p: CatalogProps; row: Row }) {
         const value = g.med?.[key]?.[index];
         return Array.isArray(value) ? value.filter((code): code is string => typeof code === 'string') : [];
     }
+    const parsedCodes = (s: string) => s.split(/[,;\s]+/).filter(Boolean);
+    const dirty = sections.some(([key]) =>
+        (g[key] ?? []).some((_, i) => {
+            const text = changes[key + i];
+            return text !== undefined && !sameDocument(parsedCodes(text), codes(key, i));
+        }),
+    );
     async function save() {
+        if (!dirty) return;
         const med = { ...g.med };
         for (const [key] of sections)
             med[key] = (Array.isArray(g[key]) ? g[key] : []).map((_, i) => {
                 const s = changes[key + i];
-                return s === undefined
-                    ? codes(key, i)
-                    : s
-                          .split(/[,;\s]+/)
-                          .map((x) => x.trim())
-                          .filter(Boolean);
+                return s === undefined ? codes(key, i) : parsedCodes(s);
             });
         if (
             await p.commit({
@@ -398,12 +419,14 @@ function ManagementPanel({ p, row }: { p: CatalogProps; row: Row }) {
         <Panel
             title="Gestión de la Política · indicadores que la miden"
             tools={
-                <Save p={p} dirty={Object.keys(changes).length > 0} save={save}>
+                <Save p={p} dirty={dirty} save={save}>
                     Guardar asignación
                 </Save>
             }
         >
-            <p className="admin-sub">Escribe las claves de los indicadores separadas por coma. Se muestran en Política › Gestión.</p>
+            <p className="admin-sub">
+                Escribe las claves de los indicadores separadas por coma. Se muestran en Política › Gestión.
+            </p>
             {sections.map(([key, title]) => (
                 <div key={key}>
                     <h3 className="admin-mini">{title}</h3>
@@ -426,9 +449,9 @@ function ManagementPanel({ p, row }: { p: CatalogProps; row: Row }) {
     );
 }
 export function ConfigurationPanel(p: CatalogProps) {
-    const f = useCatalogDraft('fases', p.rows, p.commit),
-        b = useCatalogDraft('tablero', p.rows, p.commit),
-        u = useCatalogDraft('umbrales', p.rows, p.commit);
+    const f = useCatalogDraft('fases', p),
+        b = useCatalogDraft('tablero', p),
+        u = useCatalogDraft('umbrales', p);
     const names: Record<string, string> = {
         general: 'General',
         plan: 'Plan de Transformación Digital',
@@ -443,7 +466,7 @@ export function ConfigurationPanel(p: CatalogProps) {
             <Panel
                 title="Fases del Plan"
                 tools={
-                    <Save p={p} dirty={f.dirty} save={() => f.save()} reset={['fasesCfg', ['fases'], f.discard]}>
+                    <Save p={p} dirty={f.dirty && f.valid} save={() => f.save()} reset={['fasesCfg', ['fases'], f.discard]}>
                         Guardar fases
                     </Save>
                 }
@@ -498,7 +521,7 @@ export function ConfigurationPanel(p: CatalogProps) {
             <Panel
                 title="Elementos del tablero"
                 tools={
-                    <Save p={p} dirty={b.dirty} save={() => b.save()} reset={['tablero', ['tablero'], b.discard]}>
+                    <Save p={p} dirty={b.dirty && b.valid} save={() => b.save()} reset={['tablero', ['tablero'], b.discard]}>
                         Guardar tablero
                     </Save>
                 }
@@ -559,7 +582,7 @@ export function ConfigurationPanel(p: CatalogProps) {
                             <Field row={t} field={k} type="number" min={0} max={100} edit={p.canEdit ? u.set : undefined} />
                         </label>
                     ))}
-                    <Save p={p} dirty={u.dirty} save={() => u.save()}>
+                    <Save p={p} dirty={u.dirty && u.valid} save={() => u.save()}>
                         Guardar umbrales
                     </Save>
                 </Panel>

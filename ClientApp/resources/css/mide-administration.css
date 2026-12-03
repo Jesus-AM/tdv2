@@ -209,6 +209,15 @@
     background: #213455;
     border-color: #213455;
 }
+.mide-admin .mide-content button.mide-primary:disabled,
+.admin-record-dialog button.mide-primary:disabled,
+.admin-weight-dialog button.mide-primary:disabled {
+    background: #e5e8ec;
+    color: #515963;
+    border-color: #c9ced5;
+    opacity: 1;
+    cursor: default;
+}
 .mide-admin .mide-content .mide-table-scroll button,
 .mide-admin .admin-goal button {
     padding: 4px 8px;
