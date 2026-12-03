@@ -35,6 +35,7 @@ public sealed class FormEditingService(Tdv2DbContext db, PostgresFormStore store
         var context = await access.Resolve(Http);
         if (!context.Scopes.TryGetValue(ur, out var scope) || write && (!scope.Edit || context.ReadOnly))
             throw new DomainProblem(403, "No tienes permiso para esta operación en el formato.");
+        if (scope.NeedsReview) throw Conflict(ProcedureFormDirectory.Review);
         return (context, scope);
     }
     private async Task<DateTimeOffset> Now(NpgsqlConnection connection, NpgsqlTransaction? transaction)
@@ -52,17 +53,17 @@ public sealed class FormEditingService(Tdv2DbContext db, PostgresFormStore store
     }
     private bool Owner(FormBlock block, Guid tab, Guid? lease) => block.LeaseId is not null && block.LeaseId == lease
         && block.SessionHash == state.SessionHash && block.TabId == tab && block.ContextRevision == Revision;
-    private static void Editable(UnitForm form, Unit unit)
+    private static void Editable(UnitForm form)
     {
         if (FormStages.Status(form).Blocked) throw Conflict("La etapa está bloqueada para edición o todavía no está habilitada.");
-        if (form.Year != 0 && form.Year != unit.Year) throw Conflict("El ejercicio del catálogo cambió. El formato histórico se conserva y no puede sobrescribirse.");
     }
-    private async Task<UnitForm> Load(Unit unit, Profile effective)
+    private async Task<UnitForm> Load(Scope scope, Profile effective)
     {
+        var unit = scope.CaptureUnit;
         var form = await db.UnitForms.Include(f => f.StageSubmissions).SingleOrDefaultAsync(f => f.UnitId == unit.Id, Ct);
         if (form is not null)
         {
-            if (!FormStages.Status(form).Blocked && form.ActiveStage == FormStages.First && FormCapture.CurrentYear(form.Year, unit))
+            if (!FormStages.Status(form).Blocked && form.ActiveStage == FormStages.First && scope.CurrentExercise(form.Year))
             {
                 var existing = FormDocument.Read(form.Content);
                 LocalCatalog.Merge(existing, await catalogs.Inventory(unit, Ct));
@@ -80,23 +81,24 @@ public sealed class FormEditingService(Tdv2DbContext db, PostgresFormStore store
         await db.SaveChangesAsync(Ct);
         return form;
     }
-    public async Task<object> Read(string ur, Guid tab)
+    public async Task<object> Read(string route, Guid tab)
     {
-        var (context, scope) = await Authorize(ur, false);
+        var (context, scope) = await Authorize(route, false);
+        var ur = scope.StorageId;
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, Ct);
         var now = await Now((NpgsqlConnection)db.Database.GetDbConnection(), (NpgsqlTransaction)transaction.GetDbTransaction());
         var form = await db.UnitForms.AsNoTracking().Include(f => f.StageSubmissions).SingleOrDefaultAsync(f => f.UnitId == ur, Ct);
         var content = form is null ? schema.New(scope.Unit) : FormDocument.Read(form.Content);
         var availableProcedures = form is null ? [] : ProcedureEligibility.Options(content);
-        var stage = FormStages.Status(form, scope.Unit.Year);
-        var current = !stage.Blocked && FormCapture.CurrentYear(form?.Year, scope.Unit);
-        if (current && stage.id == FormStages.First) LocalCatalog.Merge(content, await catalogs.Inventory(scope.Unit, Ct));
+        var stage = FormStages.Status(form, scope.CaptureUnit.Year);
+        var current = !stage.Blocked && scope.CatalogNotice is null;
+        if (current && stage.id == FormStages.First && scope.CurrentExercise(form?.Year)) LocalCatalog.Merge(content, await catalogs.Inventory(scope.CaptureUnit, Ct));
         var delivery = FormStages.Describe(stage, content);
         var blocks = await db.FormBlocks.AsNoTracking().Where(b => b.UnitId == ur).ToListAsync(Ct);
         var section = await db.FormPositions.AsNoTracking().Where(p => p.UnitId == ur && p.Actor == Actor && p.Effective == context.Profile.User.Email).Select(p => p.Section).SingleOrDefaultAsync(Ct);
         var result = new { contenido = content, version = form?.Version ?? 0,
             entrega = delivery,
-            porcentaje = !current ? form!.Progress : FormStages.Progress(stage.id, content),
+            porcentaje = !current || !scope.CurrentExercise(form?.Year) ? form!.Progress : FormStages.Progress(stage.id, content),
             porcentajeEtapa = FormStages.Progress(stage.id, content), revisionEtapa = delivery.revision,
             procedimientosDisponibles = availableProcedures,
             seccionesPosteriores = FormCapture.LaterSections(context.Profile),
@@ -106,17 +108,18 @@ public sealed class FormEditingService(Tdv2DbContext db, PostgresFormStore store
             editable = scope.Edit && !context.ReadOnly && current,
             puedeEnviar = scope.Edit && !context.ReadOnly && current && new FormAccess(context.Directory).CanSubmit(context.Profile, scope.Unit),
             seccion = FormCapture.Section(context.Profile, section), servidorEn = now,
-            bloques = blocks.Select(b => Public(b, tab, now)).ToArray() };
+            bloques = blocks.Select(b => Public(b, route, tab, now)).ToArray() };
         await transaction.CommitAsync(Ct);
         return result;
     }
-    public async Task<object> Position(string ur, FormPositionRequest input)
+    public async Task<object> Position(string route, FormPositionRequest input)
     {
-        var (context, _) = await Authorize(ur, false);
+        var (context, scope) = await Authorize(route, false);
+        var ur = scope.StorageId;
         if (!FormBlocks.Locations.Contains(input.Section) || FormCapture.Section(context.Profile, input.Section) != input.Section)
             throw new DomainProblem(422, "La ubicación no está disponible.");
         await using var tx = await db.Database.BeginTransactionAsync(Ct);
-        await store.LockUnit(ur, (NpgsqlConnection)db.Database.GetDbConnection(), (NpgsqlTransaction)tx.GetDbTransaction(), Ct);
+        await store.LockUnit(route, (NpgsqlConnection)db.Database.GetDbConnection(), (NpgsqlTransaction)tx.GetDbTransaction(), Ct);
         // La navegación de un formato nuevo no crea respuestas ni altera el avance.
         if (await db.UnitForms.AnyAsync(f => f.UnitId == ur, Ct))
         {
@@ -126,21 +129,22 @@ public sealed class FormEditingService(Tdv2DbContext db, PostgresFormStore store
         }
         await tx.CommitAsync(Ct); return new { seccion = input.Section };
     }
-    private BlockView Public(FormBlock block, Guid tab, DateTimeOffset now) => new(block.Key, block.Version,
+    private BlockView Public(FormBlock block, string route, Guid tab, DateTimeOffset now) => new(block.Key, block.Version,
         block.ExpiresAt > now && block.LeaseId is not null ? new(Owner(block, tab, block.LeaseId) ? block.LeaseId : null,
             Owner(block, tab, block.LeaseId), block.Holder, block.ExpiresAt,
             block.SessionHash == state.SessionHash && block.ContextRevision == Revision && block.TabId != tab, block.Color,
             block.ParticipantUserId is not null && block.Participant is not null
-                ? $"/formatos/{Uri.EscapeDataString(block.UnitId)}/participantes/{block.Participant}/foto" : null) : null);
-    public async Task<object> Reserve(string ur, EditRequest input, bool renew = false)
+                ? $"/formatos/{Uri.EscapeDataString(route)}/participantes/{block.Participant}/foto" : null) : null);
+    public async Task<object> Reserve(string route, EditRequest input, bool renew = false)
     {
-        Validate(input); var (context, scope) = await Authorize(ur, true);
+        Validate(input); var (context, scope) = await Authorize(route, true);
+        var ur = scope.StorageId;
         await using var tx = await db.Database.BeginTransactionAsync(Ct);
         var connection = (NpgsqlConnection)db.Database.GetDbConnection(); var pg = (NpgsqlTransaction)tx.GetDbTransaction();
         // Orden común: sesión → UR → formato. Adquirir, guardar y enviar se serializan en la UR,
         // nunca se mantiene una transacción abierta mientras la persona llena un campo.
-        await store.LockUnit(ur, connection, pg, Ct);
-        var form = await Load(scope.Unit, context.Profile); Editable(form, scope.Unit);
+        await store.LockUnit(route, connection, pg, Ct);
+        var form = await Load(scope, context.Profile); Editable(form);
         FormStages.RequireWritable(form, input.Blocks.Select(b => b.Key));
         if (input.Removal is { } removal)
         {
@@ -198,12 +202,12 @@ public sealed class FormEditingService(Tdv2DbContext db, PostgresFormStore store
         await db.Database.OpenConnectionAsync(Ct);
         try { confirmedAt = await Now(connection, null); }
         finally { await db.Database.CloseConnectionAsync(); }
-        notifications.Changed(ur);
+        notifications.Changed(route);
         // La reserva y sus respuestas/versiones se confirman bajo el mismo bloqueo de UR.
         // El navegador habilita el bloque sólo después de recibir este contenido vigente.
         var values = FormBlocks.Split(JsonNode.Parse(form.Content)!.AsObject());
         return new { bloques = result.Select(b => new { key = b.Key, version = b.Version,
-            reserva = Public(b, input.TabId, confirmedAt).reserva, value = values.GetValueOrDefault(b.Key) }), servidorEn = confirmedAt };
+            reserva = Public(b, route, input.TabId, confirmedAt).reserva, value = values.GetValueOrDefault(b.Key) }), servidorEn = confirmedAt };
     }
     private async Task<JsonNode?> Receipt(string ur, Guid operation, Guid tab, string fingerprint)
     {
@@ -232,16 +236,17 @@ public sealed class FormEditingService(Tdv2DbContext db, PostgresFormStore store
             : new(404, "registro_desconocido", "No se encontró el registro solicitado. Revisa el contenido vigente.");
     }
 
-    public async Task<object> Save(string ur, EditRequest input)
+    public async Task<object> Save(string route, EditRequest input)
     {
-        Validate(input); var (context, scope) = await Authorize(ur, true); var fingerprint = Fingerprint(input);
+        Validate(input); var (context, scope) = await Authorize(route, true);
+        var ur = scope.StorageId; var fingerprint = Fingerprint(input);
         await using var tx = await db.Database.BeginTransactionAsync(Ct);
         var connection = (NpgsqlConnection)db.Database.GetDbConnection(); var pg = (NpgsqlTransaction)tx.GetDbTransaction();
-        await store.LockUnit(ur, connection, pg, Ct);
-        var form = await Load(scope.Unit, context.Profile);
+        await store.LockUnit(route, connection, pg, Ct);
+        var form = await Load(scope, context.Profile);
         // Un reintento idéntico confirma el resultado original, incluso si después se envió el formato.
         if (await Receipt(ur, input.OperationId, input.TabId, fingerprint) is { } prior) return prior;
-        Editable(form, scope.Unit);
+        Editable(form);
         var all = await db.FormBlocks.Where(b => b.UnitId == ur).ToDictionaryAsync(b => b.Key, Ct);
         var now = await Now(connection, pg);
         foreach (var request in input.Blocks)
@@ -264,7 +269,7 @@ public sealed class FormEditingService(Tdv2DbContext db, PostgresFormStore store
                 throw Conflict("El registro o sus relaciones cambiaron. Revisa la versión vigente antes de eliminar.");
             requested = planned;
             if (removal.Section == "identificacion" && removal.Id.StartsWith("ilda:", StringComparison.Ordinal))
-                db.FormExclusions.Add(new() { UnitId = ur, Year = scope.Unit.Year, RowId = removal.Id,
+                db.FormExclusions.Add(new() { UnitId = ur, Year = scope.CaptureUnit.Year, RowId = removal.Id,
                     CreatedAt = now, Actor = Actor, Effective = context.Profile.User.Email });
         }
         else
@@ -330,7 +335,9 @@ public sealed class FormEditingService(Tdv2DbContext db, PostgresFormStore store
         var changes = keys.ToDictionary(k => k, k => canonical.GetValueOrDefault(k), StringComparer.Ordinal);
         var content = FormBlocks.Apply(old, changes);
         FormDocument.Stamp(content); // Sólo un guardado confirmado actualiza la estructura; GET/reservas no migran documentos.
-        form.Content = content.ToJsonString(); form.Year = scope.Unit.Year; form.Version++;
+        form.Content = content.ToJsonString();
+        if (form.Year == 0) form.Year = scope.CaptureUnit.Year;
+        form.Version++;
         form.Progress = checked((short)FormStages.Progress(form.ActiveStage, content)); form.UpdatedBy = context.Profile.User.Email;
         form.UpdatedAt = DateTime.SpecifyKind(now.UtcDateTime, DateTimeKind.Unspecified);
         foreach (var request in input.Blocks)
@@ -351,41 +358,43 @@ public sealed class FormEditingService(Tdv2DbContext db, PostgresFormStore store
             porcentajeEtapa = FormStages.Progress(form.ActiveStage, content), revisionEtapa = FormStages.Definition(form.ActiveStage).Review(content),
             procedimientosDisponibles = ProcedureEligibility.Options(content),
             revisionEnvio = FormStages.Definition(form.ActiveStage).Review(content),
-            bloques = keys.Select(key => new { key, version = all[key].Version, value = changes[key], reserva = Public(all[key], input.TabId, now).reserva }).ToArray() };
+            bloques = keys.Select(key => new { key, version = all[key].Version, value = changes[key], reserva = Public(all[key], route, input.TabId, now).reserva }).ToArray() };
         Remember(ur, input.OperationId, input.TabId, fingerprint, response, now);
         await db.SaveChangesAsync(Ct);
         await audit.Write(connection, pg, "guardar_bloques", "formato_ur", ur, "confirmado", Ct, details: new { version = form.Version, bloques = keys, operacion = input.OperationId, retiro = input.Removal });
         var beforeCommit = await Now(connection, pg);
         if (deadlines.Any(deadline => deadline <= beforeCommit))
             throw Conflict("La reserva venció antes de confirmar el guardado. Conserva tu propuesta.");
-        await tx.CommitAsync(Ct); notifications.Changed(ur); return response;
+        await tx.CommitAsync(Ct); notifications.Changed(route); return response;
     }
-    public async Task<object> Release(string ur, EditRequest input)
+    public async Task<object> Release(string route, EditRequest input)
     {
-        Validate(input); await Authorize(ur, true);
+        Validate(input); var (_, scope) = await Authorize(route, true);
+        var ur = scope.StorageId;
         await using var tx = await db.Database.BeginTransactionAsync(Ct);
         var connection = (NpgsqlConnection)db.Database.GetDbConnection(); var pg = (NpgsqlTransaction)tx.GetDbTransaction();
-        await store.LockUnit(ur, connection, pg, Ct);
+        await store.LockUnit(route, connection, pg, Ct);
         var blocks = await db.FormBlocks.Where(b => b.UnitId == ur).ToListAsync(Ct);
         foreach (var request in input.Blocks)
             if (blocks.FirstOrDefault(b => b.Key == request.Key) is { } block && Owner(block, input.TabId, request.LeaseId))
             { block.LeaseId = null; block.ExpiresAt = null; }
-        await db.SaveChangesAsync(Ct); await tx.CommitAsync(Ct); notifications.Changed(ur);
+        await db.SaveChangesAsync(Ct); await tx.CommitAsync(Ct); notifications.Changed(route);
         return new { liberado = true };
     }
-    public async Task<object> Submit(string ur, SubmitRequest input)
+    public async Task<object> Submit(string route, SubmitRequest input)
     {
         if (input.TabId == Guid.Empty || input.OperationId == Guid.Empty || input.Version < 0) throw new DomainProblem(422, "Revisa la solicitud de envío.");
-        var (context, scope) = await Authorize(ur, true);
+        var (context, scope) = await Authorize(route, true);
+        var ur = scope.StorageId;
         if (!new FormAccess(context.Directory).CanSubmit(context.Profile, scope.Unit)) throw new DomainProblem(403, "Sólo el responsable autorizado puede enviar este formato.");
         await using var tx = await db.Database.BeginTransactionAsync(Ct);
         var connection = (NpgsqlConnection)db.Database.GetDbConnection(); var pg = (NpgsqlTransaction)tx.GetDbTransaction();
-        await store.LockUnit(ur, connection, pg, Ct); var form = await Load(scope.Unit, context.Profile);
+        await store.LockUnit(route, connection, pg, Ct); var form = await Load(scope, context.Profile);
         var fingerprint = Fingerprint(input);
         if (await Receipt(ur, input.OperationId, input.TabId, fingerprint) is { } prior) return prior;
         FormStages.RequireEnabled(input.Stage);
         if (form.ActiveStage != input.Stage) throw Conflict("La etapa activa cambió. Revisa el estado antes de enviar.");
-        Editable(form, scope.Unit);
+        Editable(form);
         if (form.Version != input.Version) throw Conflict("Hay respuestas más recientes. Revísalas antes de confirmar el envío.");
         var now = await Now(connection, pg);
         var blocks = await db.FormBlocks.Where(b => b.UnitId == ur).ToListAsync(Ct);
@@ -398,9 +407,10 @@ public sealed class FormEditingService(Tdv2DbContext db, PostgresFormStore store
         var review = definition.Review(content);
         if (!review.listo) throw new DomainProblem(422, "Completa los pendientes de Revisar y enviar antes de enviar.", new { revisionEnvio = review });
         form.Progress = checked((short)definition.Progress(content));
+        if (form.Year == 0) form.Year = scope.CaptureUnit.Year;
         var submission = new FormStageSubmission { UnitId = ur, Stage = input.Stage, Year = form.Year, Version = form.Version + 1,
             OperationId = input.OperationId, SubmittedAt = now, Actor = Actor, Effective = context.Profile.User.Email, Name = context.Profile.User.Name,
-            Snapshot = JsonSerializer.Serialize(new { etapa = input.Stage, versionEstructura = FormDocument.Version(original), unidad = scope.Unit.Public(),
+            Snapshot = JsonSerializer.Serialize(new { etapa = input.Stage, versionEstructura = FormDocument.Version(original), unidad = scope.CaptureUnit.Public(),
                 contenido = FormStages.Capture(original, input.Stage), version = form.Version + 1 }) };
         form.StageSubmissions.Add(submission); form.Version++;
         foreach (var block in blocks) { block.LeaseId = null; block.ExpiresAt = null; }
@@ -409,6 +419,6 @@ public sealed class FormEditingService(Tdv2DbContext db, PostgresFormStore store
         Remember(ur, input.OperationId, input.TabId, fingerprint, response, now);
         await db.SaveChangesAsync(Ct);
         await audit.Write(connection, pg, "enviar", "formato_ur", ur, "confirmado", Ct, details: new { etapa = input.Stage, version = form.Version, ejercicio = form.Year, operacion = input.OperationId });
-        await tx.CommitAsync(Ct); notifications.Changed(ur); return response;
+        await tx.CommitAsync(Ct); notifications.Changed(route); return response;
     }
 }

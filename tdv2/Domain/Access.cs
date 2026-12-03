@@ -35,7 +35,15 @@ public sealed record Profile(Person User, IReadOnlyList<Role> Roles, IReadOnlyLi
 public sealed record Collaboration(string Email, string Employee, string Origin, string Scope,
     string Kind, long GrantId, long RoleId, string Grantor, bool Revoked = false);
 public sealed record Grant(long Id, long RoleId, string OriginUnit, string Origin = "aplicacion");
-public sealed record Scope(Unit Unit, bool Edit, bool Own = false);
+public sealed record Scope(Unit Unit, bool Edit, bool Own = false)
+{
+    public Unit CaptureUnit { get; init; } = Unit;
+    public string StorageId => CaptureUnit.Id;
+    public bool CurrentExercise(int? formYear) => CaptureUnit.Year == Unit.Year && FormCapture.CurrentYear(formYear, Unit);
+    public string? CatalogNotice { get; init; }
+    public string? LastParent { get; init; }
+    public bool NeedsReview { get; init; }
+}
 
 /// <summary>Resuelve jerarquía y responsabilidades sólo entre UR presentes y activas.</summary>
 public sealed class UnitDirectory(IEnumerable<Unit> units, Participation? participation = null)

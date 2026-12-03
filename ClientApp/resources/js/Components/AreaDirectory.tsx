@@ -18,7 +18,7 @@ import {
     useMediaQuery,
 } from '@mui/material';
 import { Search, ExpandMore, AccountTreeOutlined, SubdirectoryArrowRight, Clear } from '@mui/icons-material';
-import { buildAreaDirectory, filterAreaTree, expandableAreaIds, displayUnitCode, averageProgress } from '@/lib/area-directory';
+import { buildAreaDirectory, filterAreaTree, expandableAreaIds, averageProgress } from '@/lib/area-directory';
 import type { AreaFilter, AreaNode } from '@/lib/area-directory';
 import { defaultParticipation, type Participation } from '@/lib/area-directory';
 import type { Unit, FormRow } from '@/types/tdv2';
@@ -116,16 +116,19 @@ export default function AreaDirectory({
                         {main ? 'Formato del área principal' : node.unit.desc_ur}
                     </Typography>
                     <Typography variant="caption" color="text.secondary">
-                        {displayUnitCode(node.unit.cve_ur)} ·{' '}
-                        {node.form.enviado_en ? 'Enviado' : node.form.porcentaje === 100
+                        {node.unit.cve_ur}{!node.form.sinCorrespondencia && node.form.ejercicio > 0 && ` · Ejercicio ${node.form.ejercicio}`} ·{' '}
+                        {node.form.sinCorrespondencia ? 'En revisión' : node.form.enviado_en ? 'Enviado' : node.form.porcentaje === 100
                             ? 'Captura completa'
                             : node.form.porcentaje
                               ? 'En captura'
                               : 'Sin iniciar'}
                     </Typography>
                 </Box>
-                <Chip label={node.form.editable && !readOnly ? 'Puedes llenar' : 'Solo consulta'} variant="outlined" sx={{ justifySelf: 'start', gridColumn: { xs: 1, md: 3 }, gridRow: { xs: 2, md: 1 } }} />
-                <Box sx={{ width: { xs: 85, md: 100 }, textAlign: 'right', justifySelf: 'end', gridColumn: { xs: 2, md: 4 }, gridRow: 1 }}>
+                <Box sx={{ justifySelf: 'start', gridColumn: { xs: 1, md: 3 }, gridRow: { xs: 2, md: 1 } }}>
+                    {node.form.avisoCatalogo && <Typography variant="caption" sx={{ display: 'block' }}>{node.form.avisoCatalogo}{node.form.ultimaDependencia && ` · ${node.form.ultimaDependencia}`}</Typography>}
+                    <Chip label={node.form.editable && !readOnly ? 'Puedes llenar' : 'Solo consulta'} variant="outlined" />
+                </Box>
+                {!node.form.sinCorrespondencia && <Box sx={{ width: { xs: 85, md: 100 }, textAlign: 'right', justifySelf: 'end', gridColumn: { xs: 2, md: 4 }, gridRow: 1 }}>
                     <Typography variant="caption" color="secondary" sx={{ fontWeight: 600 }}>
                         {node.form.porcentaje}%
                     </Typography>
@@ -135,8 +138,9 @@ export default function AreaDirectory({
                         color="secondary"
                         sx={{ height: 4, borderRadius: 2, mt: 0.5 }}
                     />
-                </Box>
+                </Box>}
                 <Button
+                    disabled={node.form.sinCorrespondencia}
                     variant={node.form.editable && !readOnly ? 'contained' : 'outlined'}
                     aria-label={`Abrir formato de ${node.unit.desc_ur}`}
                     onClick={() => router.visit(node.form!.url)}
@@ -224,7 +228,7 @@ export default function AreaDirectory({
                             <Box
                                 component="button"
                                 className="area-root-trigger"
-                                aria-label={`${displayUnitCode(node.unit.cve_ur)} · ${node.unit.desc_ur}`}
+                                aria-label={`${node.unit.cve_ur} · ${node.unit.desc_ur}`}
                                 aria-describedby={`area-summary-${node.unit.id_ur} area-progress-${node.unit.id_ur}`}
                                 aria-expanded={open.has(node.unit.id_ur)}
                                 aria-controls={`area-${node.unit.id_ur}`}
@@ -275,7 +279,7 @@ export default function AreaDirectory({
                                         )}
                                     </Box>
                                     <Typography id={`area-summary-${node.unit.id_ur}`} variant="caption" color="text.secondary">
-                                        {displayUnitCode(node.unit.cve_ur)} ·{' '}
+                                        {node.unit.cve_ur} ·{' '}
                                         {countLabel(node.areaCount - 1, 'área dependiente', 'áreas dependientes')} ·{' '}
                                         {node.forms.filter((f) => Number(f.porcentaje) === 100).length}/
                                         {node.forms.length} completos

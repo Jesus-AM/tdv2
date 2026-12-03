@@ -137,12 +137,14 @@ internal sealed partial class DigitalTests(NativeDatabase shared)
         }
         return view;
     }
-    private async Task Seed(string employee, string unit, int level, bool completed)
+    private async Task Seed(string employee, string unit, int level, bool completed, Dictionary<string, DigitalAnswer>? overrides = null)
     {
         var instrument = new DigitalInstrument(await File.ReadAllTextAsync(Path.Combine(shared.Workspace, "tdv2/Contracts/competencias-digitales-v2.json")));
         var evaluation = instrument.Evaluate(new(), new Dictionary<string, DigitalAnswer>());
         var initial = new DigitalSurveyView(0, null, new(), new(), new(), instrument.Resource, false, evaluation, instrument.Navigation(evaluation, true));
-        var input = Complete(initial, level); var report = instrument.Evaluate(input.Profile, input.Answers).Report;
+        var input = Complete(initial, level);
+        if (overrides is not null) foreach (var (id, answer) in overrides) input.Answers[id] = answer;
+        var report = instrument.Evaluate(input.Profile, input.Answers).Report;
         await using var db = Db();
         db.Surveys.Add(new() { Employee = employee, Email = employee + "@uacj.mx", Name = "Persona de prueba " + employee, UnitId = unit,
             ProfileJson = input.Profile.ToJsonString(), AnswersJson = JsonSerializer.Serialize(input.Answers, DigitalInstrument.Json), InstrumentVersion = instrument.Version, InstrumentJson = instrument.Resource.ToJsonString(),
@@ -686,6 +688,11 @@ internal sealed partial class DigitalTests(NativeDatabase shared)
                     case "/population-unavailable": await suite.Nexo("UPDATE fixture_users SET origen_ur='multiple',\"ID_UR\"=NULL WHERE usuario_id=21"); break;
                     case "/population-available": await suite.Nexo("UPDATE fixture_users SET origen_ur='adscripcion',\"ID_UR\"='A3' WHERE usuario_id=21"); break;
                     case "/population-n3": await suite.PopulationResponsibility(); break;
+                    case "/population-detail": await suite.UnitDetailPopulation(); break;
+                    case "/population-detail-unlocated": await suite.PopulationPerson(206, "0206", ""); break;
+                    case "/population-detail-ambiguous": await suite.Nexo("""UPDATE fixture_users SET "ID_UR"='C3',origen_ur='multiple' WHERE num_empleado='0206'"""); break;
+                    case "/population-source-down": await suite.PopulationSourceFailure(true); break;
+                    case "/population-source-up": await suite.PopulationSourceFailure(false); break;
                     case "/audit-count": await http.Response.WriteAsJsonAsync(new { saves = Convert.ToInt64(await suite.Data("SELECT count(*) FROM cd_activity_events WHERE \"Payload\"->>'accion'='guardar'")) }); return;
                     case "/historic-target": await suite.HistoricalTarget(10); break;
                     case "/change-historic-target": await suite.Data("UPDATE cd_targets SET \"Value\"=11,\"Version\"=\"Version\"+1"); break;

@@ -50,6 +50,7 @@ internal static partial class NativeTests
                 """);
             var before = await db.Scalar("SELECT to_jsonb(f)::text FROM formatos_ur f");
             await ef.Database.MigrateAsync(); await ef.Database.MigrateAsync();
+            await db.RestoreProcedureGrants();
             await db.Sql("GRANT SELECT,INSERT ON formato_envios_etapas TO tdv2_native_app"); // Sólo rol de la base desechable.
             Check(Equals(before, await db.Scalar("SELECT (to_jsonb(f)-'etapa_activa')::text FROM formatos_ur f")));
             Check(Convert.ToInt32(await db.Scalar("SELECT count(*) FROM formato_envios_etapas")) == 0);

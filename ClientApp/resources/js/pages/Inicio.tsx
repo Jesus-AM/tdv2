@@ -5,7 +5,7 @@ import { PeopleOutlined, Refresh, DescriptionOutlined, DonutLarge, TaskAlt, Arro
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import AreaDirectory from '@/Components/AreaDirectory';
 import PageHeading from '@/Components/PageHeading';
-import { displayUnitCode, averageProgress, uniqueForms, type Participation } from '@/lib/area-directory';
+import { averageProgress, uniqueForms, type Participation } from '@/lib/area-directory';
 import type { Unit, FormRow } from '@/types/tdv2';
 export default function Inicio({
     formatos: suppliedForms,
@@ -115,15 +115,16 @@ export default function Inicio({
                             >
                                 <Box sx={{ flex: 1, minWidth: { xs: '100%', sm: 180 }, overflowWrap: 'anywhere' }}>
                                     <Typography variant="h3">{f.desc_ur}</Typography>
+                                    {f.avisoCatalogo && <Typography variant="body2">{f.avisoCatalogo}{f.ultimaDependencia && ` · ${f.ultimaDependencia}`}</Typography>}
                                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5 }}>
                                         <Typography variant="caption" color="text.secondary">
-                                            {displayUnitCode(f.cve_ur)}
+                                            {f.cve_ur}{!f.sinCorrespondencia && f.ejercicio > 0 && ` · Ejercicio ${f.ejercicio}`}
                                         </Typography>
                                         <Chip label={f.editable && !readOnly ? 'Puedes llenar' : 'Solo consulta'} variant="outlined" />
-                                        <Typography variant="caption">{f.enviado_en ? 'Enviado' : f.porcentaje === 100 ? 'Captura completa' : f.porcentaje > 0 ? 'En captura' : 'Sin iniciar'}</Typography>
+                                        {!f.sinCorrespondencia && <Typography variant="caption">{f.enviado_en ? 'Enviado' : f.porcentaje === 100 ? 'Captura completa' : f.porcentaje > 0 ? 'En captura' : 'Sin iniciar'}</Typography>}
                                     </Box>
                                 </Box>
-                                <Box sx={{ width: 100 }}>
+                                {!f.sinCorrespondencia && <Box sx={{ width: 100 }}>
                                     <Typography variant="body2" sx={{ textAlign: 'right' }}>{f.porcentaje}%</Typography>
                                     <LinearProgress
                                         variant="determinate"
@@ -131,8 +132,9 @@ export default function Inicio({
                                         color="secondary"
                                         sx={{ mt: 0.5 }}
                                     />
-                                </Box>
+                                </Box>}
                                 <Button
+                                    disabled={f.sinCorrespondencia}
                                     variant="contained"
                                     endIcon={<ArrowForward />}
                                     onClick={() => router.visit(f.url)}

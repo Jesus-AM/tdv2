@@ -11,7 +11,7 @@ const origin = process.env.TDV2_BROWSER_ORIGIN;
 if (!origin?.startsWith('https://127.0.0.1:') || !process.env.TDV2_BROWSER_KEY) throw Error('Se requiere el host sintético aislado.');
 const browser = await chromium.launch({ channel: 'msedge', headless: true });
 try {
-    async function newContext(onLogin) {
+    async function newContext(onLogin, onMideDocument) {
         const context = await browser.newContext({
             ignoreHTTPSErrors: true,
             viewport: { width: 1280, height: 800 },
@@ -22,6 +22,7 @@ try {
             if (url.pathname !== '/connect' && !(onLogin && route.request().isNavigationRequest() && url.pathname.startsWith('/mide')))
                 return route.continue();
             let response = await route.fetch({ maxRedirects: 0 });
+            if (url.pathname !== '/connect') onMideDocument?.(url.pathname + url.search, response.status(), response.headers().location);
             // Playwright sólo intercepta el primer salto. Solicitar el /connect real en loopback.
             const next = new URL(response.headers().location || url.href, origin);
             let login = url;

@@ -1,10 +1,12 @@
 // Presentación React/Edge real; población y HTTP sintéticos, sin conexiones institucionales.
 import assert from 'node:assert/strict';
-import {readFile,mkdir,writeFile} from 'node:fs/promises';
+import {readFile,mkdir,mkdtemp,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {chromium,expect} from '@playwright/test';
 import {systemFixture} from './system-ui-fixture.mjs';
-const output=path.resolve('../.artifacts/digital-canonical-population-20261030');await mkdir(output,{recursive:true});
+const artifacts=path.resolve('../.artifacts');
+await mkdir(artifacts,{recursive:true});
+const output=await mkdtemp(path.join(artifacts,'digital-canonical-population-'));
 const instrument=JSON.parse(await readFile('../tdv2/Contracts/competencias-digitales-v2.json','utf8'));
 const base='/competencias-digitales',url=base+'/avance-dependencia',generation='11111111-1111-4111-8111-111111111111';
 const fixture=await systemFixture(),browser=await chromium.launch({channel:'msedge',headless:true});
@@ -16,20 +18,21 @@ fixture.handleRequest=async(req,request,json)=>{if(request.pathname===base+'/api
 const report={syntheticTransport:true,realPostgreSql:false,checks:[],errors:[]};
 try{
  for(const width of [1440,900,390]) for(const mode of ['pending','resolved']){
-  Object.assign(summary,mode==='pending' ? {completed:null,inProgress:0,target:80,notStarted:null,participation:null,populationProblem:'correspondence',registered:{stored:9,completed:8,inProgress:0,withoutCapture:1}} : {completed:8,inProgress:0,target:80,notStarted:72,participation:10,populationProblem:null,registered:null});
+  Object.assign(summary,mode==='pending' ? {completed:null,confirmedCompleted:7,inProgress:0,target:80,notStarted:null,participation:null,populationProblem:'correspondence',registered:{stored:9,completed:8,inProgress:0,withoutCapture:1}} : {completed:8,confirmedCompleted:null,inProgress:0,target:80,notStarted:72,participation:10,populationProblem:null,registered:null});
   const context=await browser.newContext({viewport:{width,height:960},reducedMotion:'reduce'});
   await context.route('**/*',r=>new URL(r.request().url()).origin===fixture.origin?r.continue():r.abort());
   const page=await context.newPage();page.on('pageerror',e=>report.errors.push(e.message));
   await page.goto(fixture.origin+url);
   const cards=page.locator('.cd-kpis');
-  await expect(cards.locator('section').filter({hasText:mode==='pending'?/^Finalizadas registradas/:/^Encuestas finalizadas/}).locator('strong')).toHaveText('8');
+  const finalized = mode==='pending' ? '7' : '8';
+  await expect(cards.locator('section').filter({hasText:/^Encuestas finalizadas/}).locator('strong')).toHaveText(finalized);
   await expect(cards.locator('section').filter({hasText:'Encuestas en curso'}).locator('strong')).toHaveText('0');
   await expect(cards.locator('section').filter({hasText:'Personas que deben responder'}).locator('strong')).toHaveText('80');
-  await expect(cards.locator('section').filter({hasText:'Porcentaje de avance'}).locator('strong')).toHaveText(mode==='pending'?'No disponible':'10 %');
-  await expect(cards.locator('section').filter({hasText:'Personas sin iniciar'}).locator('strong')).toHaveText(mode==='pending'?'No disponible':'72');
+  await expect(cards.locator('section').filter({hasText:'Porcentaje de avance'}).locator('strong')).toHaveText(mode==='pending'?'Pendiente':'10 %');
+  await expect(cards.locator('section').filter({hasText:'Personas sin iniciar'}).locator('strong')).toHaveText(mode==='pending'?'Pendiente':'72');
   await expect(page.getByRole('heading',{name:'Encuestas registradas',exact:true})).toHaveCount(mode==='pending'?1:0);
-  await expect(page.locator('td[data-label="Finalizadas"]')).toContainText('8');
-  if(mode==='pending') await expect(page.locator('td[data-label="Finalizadas"]')).toContainText('Registradas');
+  await expect(page.locator('td[data-label="Finalizadas"]')).toHaveText(finalized);
+  await expect(page.locator('td[data-label="En curso"]')).toHaveText('0');
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   const colors=await page.locator('.cd-nav').evaluate(e=>getComputedStyle(e).backgroundColor);assert.equal(colors,'rgb(33, 52, 85)');
   await page.screenshot({path:path.join(output,`${mode}-${width}.png`),fullPage:true});

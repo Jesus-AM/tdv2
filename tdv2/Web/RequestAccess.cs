@@ -94,13 +94,17 @@ public sealed class RequestAccess(INexoProfiles nexo, IFormStore store, ISession
         var directory = await Units(http);
         var rules = new FormAccess(directory);
         if (Selection is { Kind: "preview" } scenario)
-            return scopes = new(profile, directory, rules.Scenario(profile, directory.Get(scenario.UnitId)!), true);
+        {
+            var preview = new AccessContext(profile, directory, rules.Scenario(profile, directory.Get(scenario.UnitId)!), true);
+            return scopes = preview with { Scopes = await store.FormScopes(preview, http.RequestAborted, includeArchives: false) };
+        }
         var links = profile.Has("administrador") ? [] : await store.Collaborations(profile.User.Email, http.RequestAborted);
         // Una asignación central no necesita filas locales. Consultar siempre sus concesiones vigentes,
         // también al representar a alguien; no usar las del actor ni conservarlas en la sesión.
         var grants = (links.Count == 0 && !profile.Collaborator) || profile.Has("administrador")
             ? [] : await nexo.Grants(profile.User.Email, http.RequestAborted);
-        return scopes = new(profile, directory, rules.Scopes(profile, links, grants), ReadOnly);
+        var current = new AccessContext(profile, directory, rules.Scopes(profile, links, grants), ReadOnly);
+        return scopes = current with { Scopes = await store.FormScopes(current, http.RequestAborted) };
     }
     public static AccessSelection ParseRepresentation(JsonObject data, string actor, string email, bool requireToken = false)
     {

@@ -38,13 +38,13 @@ public sealed class SessionExpiryMiddleware(RequestDelegate next)
     {
         var expired=http.Items.ContainsKey(SessionLifetime.ExpiredTicketKey)
             || http.Request.Cookies.ContainsKey("tdv2.aspnet.session") && http.User.Identity?.IsAuthenticated!=true;
-        var ended=http.User.Identity?.IsAuthenticated!=true && http.Request.Cookies.ContainsKey(Marker);
+        var ended=expired || (http.User.Identity?.IsAuthenticated!=true && http.Request.Cookies.ContainsKey(Marker));
         if(expired) await End(http);
         var path=http.Request.Path;
-        // La primera detección de vencimiento vuelve a la portada. Una navegación
-        // posterior al documento de MIDE inicia OAuth con el mismo retorno validado.
+        // Una navegación explícita a MIDE puede ser la primera en detectar el vencimiento.
+        // El cierre se completa antes de iniciar OAuth con el destino solicitado.
         var request = http.Request;
-        if (ended && !expired && Mide.MideAccess.Page(path) && HttpMethods.IsGet(request.Method)
+        if (ended && Mide.MideAccess.Page(path) && HttpMethods.IsGet(request.Method)
             && request.Headers.Accept.Any(v => v?.Contains("text/html") == true)
             && !request.Headers.ContainsKey("X-TDV2-Page") && !request.Headers.ContainsKey("X-TDV2-Session")
             && (!request.Headers.TryGetValue("Sec-Fetch-Dest", out var dest) || dest == "document")
@@ -53,7 +53,7 @@ public sealed class SessionExpiryMiddleware(RequestDelegate next)
             DomainProblemResponse.RedirectToLogin(http, http.RequestServices.GetRequiredService<PortalSites>());
             return;
         }
-        if((expired || ended) && path!="/" && path!="/connect" && path!="/health/live" && !path.StartsWithSegments("/quiz") && !path.StartsWithSegments("/documentos"))
+        if(ended && path!="/" && path!="/connect" && path!="/health/live" && !path.StartsWithSegments("/quiz") && !path.StartsWithSegments("/documentos"))
         { await Reply(http); return; }
         if(http.Items[SessionLifetime.TicketKey] is AuthenticationTicket ticket)
         {

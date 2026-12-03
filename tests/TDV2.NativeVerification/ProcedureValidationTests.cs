@@ -107,12 +107,22 @@ internal static partial class NativeTests
                     """);
                 else await db.Sql("UPDATE formatos_ur SET ejercicio=2025,porcentaje=37");
                 var original = await db.Scalar("SELECT row_to_json(f)::text FROM formatos_ur f");
-                await Login(app, client); await Csrf(client); var tab = Guid.NewGuid(); var live = await Live(client, tab);
-                Check(!live["editable"]!.GetValue<bool>() && JsonNode.DeepEquals(content, live["contenido"]));
+                await Login(app, client); await Csrf(client); var tab = Guid.NewGuid();
+                if (sent)
+                {
+                    var live = await Live(client, tab);
+                    Check(!live["editable"]!.GetValue<bool>() && JsonNode.DeepEquals(content, live["contenido"]));
+                }
+                else
+                {
+                    // No hay catálogo de 2025 que acredite la identidad de esta captura.
+                    Check((await client.GetAsync($"/formatos/A/estado?tab={tab}")).StatusCode == HttpStatusCode.Conflict);
+                }
                 var input = Edit(tab, new BlockRequest("identificacion:inicial", 0, Guid.NewGuid(), content["identificacion"]![0]));
-                Check((await client.PostAsJsonAsync("/formatos/A/reservas", input)).StatusCode == HttpStatusCode.Conflict);
-                Check((await Patch(client, input)).StatusCode == HttpStatusCode.Conflict);
-                Check((await client.PostAsJsonAsync("/formatos/A/reservas", input with { Removal = new("identificacion", "inicial") })).StatusCode == HttpStatusCode.Conflict);
+                var denied = sent ? HttpStatusCode.Conflict : HttpStatusCode.Forbidden;
+                Check((await client.PostAsJsonAsync("/formatos/A/reservas", input)).StatusCode == denied);
+                Check((await Patch(client, input)).StatusCode == denied);
+                Check((await client.PostAsJsonAsync("/formatos/A/reservas", input with { Removal = new("identificacion", "inicial") })).StatusCode == denied);
                 Check(Equals(original, await db.Scalar("SELECT row_to_json(f)::text FROM formatos_ur f")));
             });
     }

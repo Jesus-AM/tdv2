@@ -54,7 +54,7 @@ internal static partial class NativeTests
             Check((await context.Database.GetAppliedMigrationsAsync()).Last() == "20261016190000_RemoveUsedMedia");
             Check(Equals(before, await db.Scalar("SELECT row_to_json(f)::text FROM formatos_ur f")));
             await context.Database.MigrateAsync();
-            await db.Sql("GRANT SELECT,INSERT ON tdv2_identity_links TO tdv2_native_app");
+            await db.RestoreProcedureGrants();
         });
         Test("Sync/listas: 207 web y 26 móviles, primera importación, repetición y UUID estables", async (app, client) =>
         {

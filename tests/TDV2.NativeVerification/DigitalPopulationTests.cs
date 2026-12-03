@@ -10,7 +10,7 @@ internal sealed partial class DigitalTests
     private async Task PopulationPerson(int id, string employee, string unit, bool survey = true)
     {
         var email = $"population-{id}@uacj.mx";
-        await Nexo("INSERT INTO fixture_users VALUES($1,$2,$3,'Persona sintética','individual',$4,$5,'adscripcion')", 1000L + id, 2000L + id, email, employee, unit);
+        await Nexo("INSERT INTO fixture_users VALUES($1,$2,$3,'Persona sintética','individual',$4,nullif($5,''),'adscripcion')", 1000L + id, 2000L + id, email, employee, unit);
         await Nexo("INSERT INTO fixture_roles VALUES($1,$2,31,'participante','Participante')", 1000L + id, email);
         if (!survey)
         {
@@ -35,6 +35,32 @@ internal sealed partial class DigitalTests
         await Role("responsable_ur");
         await shared.Sql("UPDATE unidades_responsables_poa SET num_empleado=NULL WHERE id_ur='A'; UPDATE unidades_responsables_poa SET num_empleado='0001' WHERE id_ur='A3'");
     }
+    private async Task UnitDetailPopulation()
+    {
+        await shared.Sql("""
+            INSERT INTO unidades_responsables_poa(id_ur,cve_ur,desc_ur,ejercicio,id_ur_pertenece,nivel_ur,estatus_ur,presente) VALUES
+            ('C','300','Detalle sintético',2026,'ROOT',2,'Activo',true),('C3','310','Área de detalle',2026,'C',3,'Activo',true),
+            ('D','400','Puntaje cero',2026,'ROOT',2,'Activo',true);
+            INSERT INTO unidades_responsables_poa(id_ur,cve_ur,desc_ur,ejercicio,id_ur_pertenece,nivel_ur,estatus_ur,presente)
+            SELECT 'SC'||i, (500+i)::text, 'Unidad de desplazamiento '||i, 2026, 'ROOT', 2, 'Activo', true
+            FROM generate_series(1,24) i;
+            """);
+        for (int id = 201; id <= 205; id++) await PopulationPerson(id, id.ToString("D4"), id == 205 ? "D" : id == 204 ? "C" : "C3");
+        await Nexo("INSERT INTO fixture_roles SELECT * FROM fixture_roles WHERE usuario_aplicacion_id=1201");
+        // La entrega de 0201 se hizo en otra rama. Sus dos respuestas adicionales
+        // y su puntaje del puesto de cero deben aparecer juntos en la rama actual.
+        await Seed("0201", "A4", 0, true, new() { ["m-excel"] = new("outside", 3), ["m-word"] = new("outside", 1), ["m-outlook"] = new("na") });
+        await Seed("0202", "C3", 1, false);
+        await Seed("0203", "C3", 0, false);
+        await Seed("0205", "D", 0, true);
+    }
+    private Task<object?> PopulationSourceFailure(bool unavailable) => unavailable
+        ? Nexo("""
+            CREATE FUNCTION fixture_population_unit(text) RETURNS text LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic population unavailable'; END $$;
+            CREATE OR REPLACE VIEW nexo_usuarios AS SELECT usuario_aplicacion_id,usuario_id,email,nombre,tipo_cuenta,num_empleado,
+                CASE WHEN usuario_id=21 THEN fixture_population_unit("ID_UR") ELSE "ID_UR" END::varchar(32) AS "ID_UR",origen_ur,"CVE_UR","ID_UR_SUPERIOR" FROM fixture_effective_users
+            """)
+        : Nexo("CREATE OR REPLACE VIEW nexo_usuarios AS SELECT * FROM fixture_effective_users; DROP FUNCTION fixture_population_unit(text)");
     private void AddPopulationTests(List<(string Name, Func<NativeApplication, HttpClient, Task> Work)> cases)
     {
         void Test(string name, Func<NativeApplication, HttpClient, Task> work) => cases.Add(("Población: " + name, work));
@@ -163,19 +189,20 @@ internal sealed partial class DigitalTests
             var progress = await Json(await client.GetAsync(Base + "/api/avance"));
             Check(progress["summary"]!["populationAvailable"]!.GetValue<bool>() && progress["summary"]!["target"]!.GetValue<int>()==2);
             var branch = (await Json(await client.GetAsync(Base + "/api/avance?unit=A")))["summary"]!;
-            Check(branch["target"] is null && branch["participation"] is null && branch["confirmedCompleted"] is not null);
+            Check((int?)branch["target"] == 1 && (int?)branch["completed"] == 0 && (double?)branch["participation"] == 0);
+            Check((int?)progress["summary"]!["unlocatedPeople"] == 1 && (int?)branch["unlocatedPeople"] == 0);
             await Nexo("UPDATE fixture_users SET origen_ur='adscripcion',\"ID_UR\"='A3',num_empleado='0001' WHERE usuario_id=21");
             progress = await Json(await client.GetAsync(Base + "/api/avance")); Check(progress["summary"]!["target"]!.GetValue<int>()==2);
             await Nexo("UPDATE fixture_users SET num_empleado='0002' WHERE usuario_id=21");
             // El doble simula fallo exclusivamente en lectura colectiva; las consultas personales siguen disponibles.
-            await Nexo("CREATE FUNCTION fixture_population_unit(text) RETURNS text LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic population unavailable'; END $$; CREATE OR REPLACE VIEW nexo_usuarios AS SELECT usuario_aplicacion_id,usuario_id,email,nombre,tipo_cuenta,num_empleado,CASE WHEN usuario_id=21 THEN fixture_population_unit(\"ID_UR\") ELSE \"ID_UR\" END::varchar(32) AS \"ID_UR\",origen_ur,\"CVE_UR\",\"ID_UR_SUPERIOR\" FROM fixture_effective_users");
+            await PopulationSourceFailure(true);
             try
             {
                 progress = await Json(await client.GetAsync(Base + "/api/avance")); Check(progress["summary"]!["target"] is null && !progress["summary"]!["populationAvailable"]!.GetValue<bool>());
                 var view = await Accept(client); await Status(client.PutAsJsonAsync(Base + "/api/encuesta", new DigitalSave(view.Version, Complete(view).Profile, view.Answers, view.Generation)), 200);
                 Check(Convert.ToInt64(await Data("SELECT count(*) FROM cd_activity_events WHERE \"Payload\"->>'accion'='guardar'")) == 0);
             }
-            finally { await Nexo("CREATE OR REPLACE VIEW nexo_usuarios AS SELECT * FROM fixture_effective_users; DROP FUNCTION fixture_population_unit(text)"); }
+            finally { await PopulationSourceFailure(false); }
         });
     }
 }

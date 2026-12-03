@@ -35,7 +35,7 @@ public sealed record DigitalKnowledgeMean(double? Score, int Evaluated, int Hist
         return new(evaluated > 0 ? sum / evaluated : null, evaluated, historical);
     }
 }
-public sealed record DigitalSummary(int? Completed, int? InProgress, int? ParticipatingUnits, int? Target, int ConfiguredTargets, int TotalUnits, double? Participation, double? Maturity, int? NotStarted = null, bool PopulationAvailable = true, string? PopulationProblem = null, DigitalRegisteredCounts? Registered = null, OutsideCounts? Outside = null, DigitalKnowledgeMean? Knowledge = null, int? ConfirmedCompleted = null, int? ConfirmedInProgress = null);
+public sealed record DigitalSummary(int? Completed, int? InProgress, int? ParticipatingUnits, int? Target, int ConfiguredTargets, int TotalUnits, double? Participation, double? Maturity, int? NotStarted = null, bool PopulationAvailable = true, string? PopulationProblem = null, DigitalRegisteredCounts? Registered = null, OutsideCounts? Outside = null, DigitalKnowledgeMean? Knowledge = null, int? ConfirmedCompleted = null, int? ConfirmedInProgress = null, int UnlocatedPeople = 0);
 public sealed record DigitalUnitSummary(string Id, string Code, string Name, int Level, string? Parent, string? ParentName, int DirectCompleted, int DirectInProgress, DigitalSummary Summary);
 public sealed record DigitalDistribution(string Id, string Name, int Count, int NotApplicable, int NotUsed, int[] Levels, double? Score, OutsideCounts? Outside = null, int WithoutScore = 0, DigitalKnowledgeMean? Knowledge = null);
 public sealed record DigitalAggregatesResult(string? SelectedUnit, int? SelectedLevel, bool Institutional, DigitalUnitOption[] Roots, DigitalUnitOption[] Options, int[] Levels,
@@ -49,7 +49,7 @@ public sealed record DigitalAggregatesResult(string? SelectedUnit, int? Selected
 public sealed class DigitalAggregates(DigitalDbContext db, DigitalInstrument instrument, IDigitalNexo nexo, DatabaseConnections connections)
 {
     private sealed record ArchivedReport(Guid Id, string Employee, DateTimeOffset CompletedAt, string ProfileJson, string ReportJson);
-    private sealed record SavedKnowledge(string Employee, double? Score, bool Historical);
+    private sealed record SavedMetrics(string Employee, double? Maturity, double? Score, bool Historical, int Basic, int Intermediate, int Advanced);
     public static bool Selectable(Unit unit) => unit.LevelKnown && unit.Level > 1 && UnitDirectory.IsEligible(unit);
     // El aviso crea una fila vacía: ni esa fila ni el perfil institucional constituyen inicio.
     public static bool Started(string profile, string answers)
@@ -75,7 +75,7 @@ public sealed class DigitalAggregates(DigitalDbContext db, DigitalInstrument ins
         }
         var positionsAvailable = instrument.Resource["profile"]!.AsArray().Single(p => p!["id"]!.ToString() == "puesto")!["options"]!.AsArray().Select(p => p!.ToString()).ToArray();
         if (!finalizedOnly && position is not null) throw new DomainProblem(422, "La participación incluye todos los perfiles, también a quienes aún no han respondido.");
-        NexoScopedPopulation inspection = new([], [], false);
+        NexoScopedPopulation inspection = new([], []);
         var wholeRoster = !finalizedOnly && scope.Institutional && unit is null;
         var available = true;
         if (!finalizedOnly)
@@ -122,19 +122,29 @@ public sealed class DigitalAggregates(DigitalDbContext db, DigitalInstrument ins
                 ReportJson = (string?)s.ReportJson, s.ProfileJson }));
         startedEmployees.UnionWith(archived.Select(s => s.Employee));
         var correspondence = finalizedOnly || !available ? new DigitalCorrespondence([],[]) : await DigitalSurveyCorrespondence.Resolve(connections,population,references,ct);
-        // La adscripción vigente determina el promedio de Avance. De una entrega
-        // fuera del alcance histórico sólo se necesita el indicador ya congelado.
+        // Extraer sólo las métricas congeladas de los titulares comprobados en el padrón
+        // actual, incluso si entregaron en otra rama. El detalle histórico conserva su alcance.
         var confirmedEmployees = references.Where(s => s.Finalized && correspondence.Owners.ContainsKey(s.Employee)).Select(s => s.Employee).ToArray();
-        var savedScores = confirmedEmployees.Length == 0 ? new Dictionary<string,SavedKnowledge>() :
-            await db.Database.SqlQuery<SavedKnowledge>($"""
-                SELECT "Employee", CASE WHEN jsonb_typeof("ReportJson"->'knowledge'->'score')='number'
+        var savedMetrics = confirmedEmployees.Length == 0 ? new Dictionary<string,SavedMetrics>() :
+            await db.Database.SqlQuery<SavedMetrics>($"""
+                SELECT "Employee", CASE WHEN jsonb_typeof("ReportJson"->'global')='number'
+                    THEN ("ReportJson"->>'global')::double precision END AS "Maturity",
+                    CASE WHEN jsonb_typeof("ReportJson"->'knowledge'->'score')='number'
                     THEN ("ReportJson"->'knowledge'->>'score')::double precision END AS "Score",
-                    jsonb_typeof("ReportJson"->'knowledge') IS DISTINCT FROM 'object' AS "Historical"
-                FROM cd_surveys WHERE "CompletedAt" IS NOT NULL AND "Employee"=ANY({confirmedEmployees})
+                    jsonb_typeof("ReportJson"->'knowledge') IS DISTINCT FROM 'object' AS "Historical",
+                    outside."Basic", outside."Intermediate", outside."Advanced"
+                FROM cd_surveys CROSS JOIN LATERAL (
+                    SELECT (count(*) FILTER (WHERE tool->'outsideLevel' = '1'::jsonb))::int AS "Basic",
+                        (count(*) FILTER (WHERE tool->'outsideLevel' = '2'::jsonb))::int AS "Intermediate",
+                        (count(*) FILTER (WHERE tool->'outsideLevel' = '3'::jsonb))::int AS "Advanced"
+                    FROM jsonb_array_elements("ReportJson"->'tools') AS tool
+                    WHERE tool->'outsideRole' = 'true'::jsonb
+                ) outside
+                WHERE "CompletedAt" IS NOT NULL AND "Employee"=ANY({confirmedEmployees})
                 """).ToDictionaryAsync(s => s.Employee, ct);
         // Conteos registrados independientes, limitados en SQL a las UR guardadas.
         // Se consultan ante incidencias o para el contraste explícito de sólo lectura.
-        var registered = !finalizedOnly && (compareCompletions || !available || inspection.UnknownIdentity || inspection.UnknownUnit || inspection.UncertainUnits.Length>0 || population.Any(p => p.PossibleUnits is not null) || correspondence.Pending.Count>0)
+        var registered = !finalizedOnly && (compareCompletions || !available || inspection.UnknownIdentity || inspection.UncertainUnits.Length>0 || population.Any(p => p.PossibleUnits is not null) || correspondence.Pending.Count>0)
             ? await db.Surveys.AsNoTracking().Where(s => storedIds.Contains(s.Id))
                 .Select(s => new { s.Employee, s.Id, s.CompletedAt, s.ProfileJson, s.AnswersJson, s.ReopenedAt }).ToArrayAsync(ct) : [];
         var registeredStarted = registered.Where(s => s.CompletedAt is not null || s.ReopenedAt is not null || Started(s.ProfileJson,s.AnswersJson))
@@ -165,20 +175,24 @@ public sealed class DigitalAggregates(DigitalDbContext db, DigitalInstrument ins
             var registeredSet = registered.Where(s=>set.Contains(locations.Current[s.Id])).ToArray();
             var registeredDone = registeredSet.Count(s=>s.CompletedAt is not null);
             var registeredStartedCount = registeredSet.Count(s=>registeredStarted.Contains(s.Employee));
-            var finals = people.Where(p => p.ReportJson is not null && set.Contains(p.UnitId)).Select(p => reports[p.Employee]).ToArray();
-            var scores = people.Select(p => savedScores.GetValueOrDefault(p.Employee)).OfType<SavedKnowledge>().ToArray();
+            var finals = finalizedOnly ? people.Where(p => p.ReportJson is not null).Select(p => reports[p.Employee]).ToArray() : [];
+            var scores = finalizedOnly ? [] : people.Where(p => p.CompletedAt.HasValue).Select(p => savedMetrics[p.Employee]).ToArray();
+            var maturity = finalizedOnly ? DigitalInstrument.Mean(finals.Select(r => r.Global)) : scores.Average(s => s.Maturity);
+            var outside = finalizedOnly ? OutsideCounts.Count(finals.SelectMany(r => r.Tools))
+                : new OutsideCounts(scores.Sum(s => s.Basic), scores.Sum(s => s.Intermediate), scores.Sum(s => s.Advanced));
             var knowledge = finalizedOnly ? DigitalKnowledgeMean.From(finals.Select(r => (r, r.Knowledge?.Score)))
                 : new DigitalKnowledgeMean(scores.Average(s => s.Score), scores.Count(s => s.Score.HasValue), scores.Count(s => s.Historical));
             return new(final, uncertain || unresolved.Any(p=>p.InProgress) ? null : started.Length - done,
                 uncertain || unresolved.Length>0 || !finalizedOnly && started.Any(p => currentUnits[correspondence.Owners[p.Employee]] is null)
                     ? null : started.Select(p => finalizedOnly ? p.UnitId : currentUnits[correspondence.Owners[p.Employee]]).Distinct().Count(), target, 0, set.Length,
                 target > 0 && final is not null ? final * 100d / target : null,
-                final is null ? null : DigitalInstrument.Mean(finals.Select(r => r.Global)),
+                final is null ? null : maturity,
                 unresolved.Any(p=>p.NotStarted) ? null : target - started.Length, !uncertain, uncertain ? "integrity" : unresolved.Length>0 ? "correspondence" : null,
                 uncertain || unresolved.Length>0 ? new(registeredSet.Length,registeredDone,registeredStartedCount-registeredDone,registeredSet.Length-registeredStartedCount) : null,
-                final is null ? null : OutsideCounts.Count(finals.SelectMany(r => r.Tools)),
+                final is null ? null : outside,
                 knowledge,
-                uncertain || unresolved.Any(p => p.Finalized) ? done : null, uncertain || unresolved.Any(p => p.InProgress) ? started.Length - done : null);
+                uncertain || unresolved.Any(p => p.Finalized) ? done : null, uncertain || unresolved.Any(p => p.InProgress) ? started.Length - done : null,
+                institutional ? members.Count(p => p.UnitId is null) : 0);
         }
         // Ocultar opciones no elimina los nodos de los resúmenes ni su personal adscrito.
         var rowUnits = allowed.Where(u => ids.Contains(u.Id) && (level is null || u.Level == level)).OrderBy(u => u.Code).ToArray();

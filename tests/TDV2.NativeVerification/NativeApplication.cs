@@ -243,6 +243,16 @@ internal sealed class BrowserControls(NativeDatabase database, string token, Syn
             if (http.Request.Headers["X-Fixture-Key"] != token) { http.Response.StatusCode = 403; return; }
             switch (action.Value)
             {
+                case "/ur-2027" or "/ur-retiro" or "/ur-regreso" when HttpMethods.IsPost(http.Request.Method):
+                    await NativeTests.ContinuityFixture(database,action.Value[4..]); break;
+                case "/ur-otra-cuenta" when HttpMethods.IsPost(http.Request.Method):
+                    await database.Sql("""
+                        INSERT INTO fixture_users VALUES(31,41,'otra-rama@uacj.mx','Otra rama','individual','0003','Bb','adscripcion');
+                        INSERT INTO fixture_roles VALUES(31,'otra-rama@uacj.mx',30,'responsable_ur','Responsable')
+                        """);
+                    microsoft.Email = microsoft.Mail = "otra-rama@uacj.mx";
+                    microsoft.Id = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+                    break;
                 case "/photo-state":
                     await http.Response.WriteAsJsonAsync(new { requests = microsoft.PhotoRequests, identities = microsoft.MeRequests }); return;
                 case "/session-advance": clock.Offset += TimeSpan.FromHours(2); break;

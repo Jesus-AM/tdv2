@@ -21,7 +21,9 @@ Los botones de guardado comparan los datos del formulario con la última edició
 
 El límite es de 120 minutos desde el inicio original. En la reproducción con Edge, adelantar el temporizador de la pestaña bastaba para salir a `/` aunque `POST /session/expire` respondiera 200. Un anuncio atrasado de otra pestaña también podía enviar la sesión nueva a la portada. Ahora la pestaña coteja su propia sesión con el servidor. Si alcanzó el límite estimado y no obtiene respuesta, cubre la vista privada y reintenta la comprobación. Una respuesta vigente permite retomar la vista con el vencimiento original.
 
-Al vencer realmente, una solicitud de datos recibe 401 y el navegador reemplaza la URL por `/`. Si la primera detección ocurre al abrir un documento privado, TDV2 devuelve 302 a `/`. Antes, la marca de sesión terminada hacía que la siguiente visita a `/mide` repitiera ese 302. Ahora una nueva navegación al documento de MIDE pasa por `/connect?returnUrl=…`. El retorno conserva la ruta y su consulta, y Nexo vuelve a comprobar el acceso. La portada permanece en reposo y las API con sesión terminada responden 401. Los botones públicos de Procedimientos y Competencias ya apuntaban directamente a `/connect`.
+Si la comprobación en segundo plano detecta el vencimiento, recibe 401 y la pestaña vuelve una sola vez a la portada. La portada permanece allí hasta la siguiente navegación del usuario.
+
+Al abrir directamente `/mide`, `/mide/` o una página de módulo, TDV2 completa el cierre de la sesión vencida y responde al primer GET con 302 a `/connect`. El mismo flujo atiende una sesión ya marcada como terminada. El parámetro `returnUrl` conserva el destino local validado, incluida la consulta. Por ejemplo, tras autenticar a la persona y verificar su acceso en Nexo, `/mide/administracion?pestana=glosario` abre el Glosario administrativo. Las API con sesión vencida responden 401.
 
 ### Distinguir el proxy de la aplicación
 

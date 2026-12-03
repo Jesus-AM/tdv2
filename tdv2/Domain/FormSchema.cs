@@ -29,7 +29,7 @@ public sealed class FormSchema
         ["datos"] = ["id", "proceso", "dato", "fuente", "origen", "detalle"],
         ["acuerdos"] = ["id", "acuerdo", "responsable", "fecha"]
     };
-    public JsonObject Blank(Unit unit)
+    public JsonObject Blank(Unit? unit = null)
     {
         var result = new JsonObject
         {
@@ -54,7 +54,7 @@ public sealed class FormSchema
         return result;
     }
     // Blank también proporciona las plantillas de Agregar fila. Un formato nuevo no inicia herramientas.
-    public JsonObject New(Unit unit)
+    public JsonObject New(Unit? unit = null)
     {
         var content = Blank(unit);
         content["sistemas"] = new JsonArray();

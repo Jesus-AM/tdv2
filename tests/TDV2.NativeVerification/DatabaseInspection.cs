@@ -99,7 +99,10 @@ internal static class DatabaseInspection
             var previousApplications = migrations.SequenceEqual(known.Take(10));
             var previousLists = migrations.SequenceEqual(known.Take(11));
             var previousIdentityLinks = migrations.SequenceEqual(known.Take(12)) || migrations.SequenceEqual(known.Take(13));
-            var recognized = tables.SequenceEqual(expected) || previousVersion
+            var beforeUnitHistory = migrations.SequenceEqual(known.Take(14)) && tables.SequenceEqual(expected);
+            var withUnitHistory = migrations.SequenceEqual(known)
+                && tables.SequenceEqual(expected.Append("procedimientos_ur_historial").Order(StringComparer.Ordinal));
+            var recognized = withUnitHistory || beforeUnitHistory || previousVersion
                 || previousCapture && tables.SequenceEqual(beforeApplications.Except(new[] { "configuracion_procesos", "formato_exclusiones_ilda", "sii_modulos", "formato_envios_etapas" }))
                 || (previousPresence || previousPhotographs) && tables.SequenceEqual(beforeApplications.Except(new[] { "formato_exclusiones_ilda", "sii_modulos", "formato_envios_etapas" }))
                 || previousModules && tables.SequenceEqual(beforeApplications.Except(new[] { "sii_modulos", "formato_envios_etapas" }))
@@ -122,15 +125,17 @@ internal static class DatabaseInspection
                 WHERE n.nspname='public' AND c.relkind IN ('r','p','S')
                 """))!;
             Require(owned, "Hay objetos con propietario distinto; se conservaron.");
-            var otherObjects = Convert.ToInt32(await Scalar(connection, """
+            var otherObjects = Convert.ToInt32(await Scalar(connection, $$"""
                 SELECT count(*) FROM (
                     SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
                     WHERE n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_toast%' AND n.nspname NOT LIKE 'pg_temp_%'
                       AND c.relkind IN ('r','p','S','v','m','f') AND (n.nspname <> 'public' OR c.relkind IN ('v','m','f'))
+                      AND NOT ({{withUnitHistory}} AND n.nspname='public' AND c.relkind='v' AND c.relname='procedimientos_ur_por_ejercicio')
                       AND NOT EXISTS(SELECT 1 FROM pg_depend d WHERE d.classid='pg_class'::regclass AND d.objid=c.oid AND d.deptype='e')
                     UNION ALL SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
                     WHERE n.nspname NOT IN ('pg_catalog','information_schema')
                       AND NOT (n.nspname='public' AND p.proname IN ('proteger_formato_enviado','proteger_envio_etapa','proteger_respuestas_etapas') AND p.pronargs=0 AND p.prorettype='trigger'::regtype)
+                      AND NOT ({{withUnitHistory}} AND n.nspname='public' AND p.proname='procedimientos_conservar_ur' AND p.pronargs=0 AND p.prorettype='trigger'::regtype)
                       AND NOT EXISTS(SELECT 1 FROM pg_depend d WHERE d.classid='pg_proc'::regclass AND d.objid=p.oid AND d.deptype='e')
                     UNION ALL SELECT t.oid FROM pg_type t JOIN pg_namespace n ON n.oid=t.typnamespace
                     WHERE n.nspname NOT IN ('pg_catalog','information_schema') AND t.typtype IN ('e','d')
@@ -153,8 +158,13 @@ internal static class DatabaseInspection
                   AND ((c.relname='formatos_ur' AND p.proname='proteger_respuestas_etapas')
                     OR (c.relname='formato_envios_etapas' AND p.proname='proteger_envio_etapa'))
                 """))!;
-            var valid = empty || recognized && otherObjects == 0 && paused
-                && (previousVersion || (previousCapture || previousPresence || previousPhotographs || previousModules || previousStages || (previousApplications || previousLists || previousIdentityLinks || migrations.SequenceEqual(known)) && stageProtection) && protection);
+            var historyProtection = !withUnitHistory || (bool)(await Scalar(connection, """
+                SELECT to_regclass('public.procedimientos_ur_por_ejercicio') IS NOT NULL AND EXISTS (
+                    SELECT 1 FROM pg_trigger WHERE tgrelid=to_regclass('public.unidades_responsables_poa') AND tgname='procedimientos_conservar_ur'
+                        AND tgfoid=to_regprocedure('public.procedimientos_conservar_ur()') AND NOT tgisinternal AND tgenabled IN ('O','A'))
+                """))!;
+            var valid = empty || recognized && historyProtection && otherObjects == 0 && paused
+                && (previousVersion || (previousCapture || previousPresence || previousPhotographs || previousModules || previousStages || (previousApplications || previousLists || previousIdentityLinks || beforeUnitHistory || withUnitHistory) && stageProtection) && protection);
             var report = new { utc = DateTimeOffset.UtcNow, readOnly = true, target, address, tls, permissionsVerified = true,
                 serverVersion = await Scalar(connection, "SHOW server_version"), empty, recognized, tables, counts, otherObjects,
                 applied = migrations, pending = known.Except(migrations).ToArray(), submissionProtection = protection,

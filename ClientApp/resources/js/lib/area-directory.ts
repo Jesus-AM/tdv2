@@ -13,7 +13,7 @@ export type AreaFilter = 'todos' | 'edicion' | 'sin_iniciar' | 'en_proceso' | 'c
 
 export const uniqueForms = (forms: FormRow[]) => [...new Map(forms.map(form => [form.id_ur, form])).values()];
 export function averageProgress(forms: FormRow[]): number {
-    const unique = uniqueForms(forms);
+    const unique = uniqueForms(forms).filter(f => !f.sinCorrespondencia);
     return unique.length ? Math.floor(unique.reduce((sum, form) => sum + Math.max(0, Math.min(100, Number(form.porcentaje) || 0)), 0) / unique.length) : 0;
 }
 
@@ -44,7 +44,7 @@ export function matchesForm(form: FormRow | null, filter: AreaFilter): boolean {
         return true;
     }
 
-    if (!form) {
+    if (!form || form.sinCorrespondencia) {
         return false;
     }
 
@@ -63,7 +63,7 @@ export function matchesForm(form: FormRow | null, filter: AreaFilter): boolean {
 export function buildAreaDirectory(units: Unit[], forms: FormRow[], policy: Participation = defaultParticipation): { roots: AreaNode[]; others: AreaNode[] } {
     // Sólo los niveles configurados tienen formato; un nivel nulo no se convierte en nivel cero.
     const ordered = [...new Map(units.map(unit => [unit.id_ur, unit])).values()]
-        .filter((unit) => unit.nivel_ur != null && String(unit.nivel_ur).trim() !== '' && eligibleArea(unit, policy) && policy.levels.includes(Number(unit.nivel_ur)))
+        .filter((unit) => unit.avisoCatalogo || unit.nivel_ur != null && String(unit.nivel_ur).trim() !== '' && eligibleArea(unit, policy) && policy.levels.includes(Number(unit.nivel_ur)))
         .sort((a, b) => a.cve_ur.localeCompare(b.cve_ur, 'es', { numeric: true }) || a.id_ur.localeCompare(b.id_ur));
     const byId = new Map(units.map((unit) => [unit.id_ur, unit]));
     const rootLevel = Math.min(...ordered.map(u => Number(u.nivel_ur)));

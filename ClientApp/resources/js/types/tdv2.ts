@@ -1,4 +1,6 @@
 export interface Unit {
+    avisoCatalogo?: string | null;
+    ultimaDependencia?: string | null;
     id_ur: string;
     cve_ur: string;
     desc_ur: string;
@@ -9,6 +11,7 @@ export interface Unit {
     ejercicio: number;
 }
 export interface FormRow extends Unit {
+    sinCorrespondencia?: boolean;
     enviado_en?: string | null;
     propia?: boolean;
     editable: boolean;

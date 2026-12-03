@@ -45,7 +45,9 @@ public sealed class ParticipantPhotos(Tdv2DbContext db, RequestAccess access, Mi
     public async Task<ParticipantPhoto> ForForm(HttpContext http, string unit, string participant)
     {
         var context = await access.Resolve(http);
-        if (!context.Scopes.ContainsKey(unit)) throw new DomainProblem(403, "No tienes acceso al formato de esta UR.");
+        if (!context.Scopes.TryGetValue(unit,out var scope) || scope.NeedsReview)
+            throw new DomainProblem(403, "No tienes acceso al formato de esta UR.");
+        unit = scope.StorageId;
         if (participant.Length != 64 || participant.Any(c => !char.IsAsciiHexDigit(c))) throw Missing();
         var id = await ActiveUser(unit, participant, http.RequestAborted);
         if (id is null) throw Missing();

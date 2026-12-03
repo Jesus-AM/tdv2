@@ -66,7 +66,7 @@ internal static class MigrationTests
             await using var db = Context(cs);
             Check(!db.Database.HasPendingModelChanges(), "snapshot EF coincide con el modelo completo");
             Check(db.Model.GetEntityTypes().Count() == 26 && db.Model.GetEntityTypes().SelectMany(e => e.GetForeignKeys()).Count() == 9, "26 entidades y nueve relaciones locales; sin FK entre bases");
-            Check(db.Database.GetMigrations().Count() == 14, "catorce migraciones estándar descubiertas por EF");
+            Check(db.Database.GetMigrations().Count() == 15, "quince migraciones estándar descubiertas por EF");
             Check(Convert.ToInt32(await Sql(cs, "SELECT count(*) FROM pg_tables WHERE schemaname='public'")) == 0, "construir DbContext y consultar modelo no aplica DDL");
             await db.GetService<IMigrator>().MigrateAsync(db.Database.GetMigrations().ElementAt(7));
             await using (var diagnostic = new NpgsqlConnection(cs))
@@ -100,8 +100,8 @@ internal static class MigrationTests
                     await tx.RollbackAsync();
                 }
             }
-            Check((await db.Database.GetAppliedMigrationsAsync()).Count() == 14 && !(await db.Database.GetPendingMigrationsAsync()).Any(), "aplicación con cuenta sin superusuario");
-            Check(Convert.ToInt32(await Sql(cs, "SELECT count(*) FROM pg_tables WHERE schemaname='public'")) == 27, "26 tablas y único historial __EFMigrationsHistory");
+            Check((await db.Database.GetAppliedMigrationsAsync()).Count() == 15 && !(await db.Database.GetPendingMigrationsAsync()).Any(), "aplicación con cuenta sin superusuario");
+            Check(Convert.ToInt32(await Sql(cs, "SELECT count(*) FROM pg_tables WHERE schemaname='public'")) == 28, "26 tablas del modelo, historial de UR y único historial __EFMigrationsHistory");
             Check((bool)(await Sql(cs, "SELECT count(*)=1 AND bool_and(NOT activa AND NOT incluir_ilda AND proxima_en IS NULL AND propietario IS NULL AND reserva_hasta IS NULL) FROM sincronizacion_configuracion"))!, "configuración inicial pausada y sin reservas");
             Check(Convert.ToInt32(await Sql(cs, "SELECT (SELECT count(*) FROM users)+(SELECT count(*) FROM formatos_ur)+(SELECT count(*) FROM unidades_responsables_poa)+(SELECT count(*) FROM sincronizacion_ejecuciones)")) == 0, "migraciones sin usuarios, formatos, catálogos ni trabajos sintéticos");
             var columns = (string)(await Sql(cs, DatabaseInspection.ColumnsSql))!;
@@ -111,6 +111,12 @@ internal static class MigrationTests
             await db.Database.MigrateAsync();
             Check(Equals(history, await Sql(cs, historySql)) && columns == (string)(await Sql(cs, DatabaseInspection.ColumnsSql))!
                 && indexes == (string)(await Sql(cs, DatabaseInspection.IndexesSql))!, "repetir Migrate no cambia esquema ni historial");
+
+            // El archivo de UR se crea vacío y, al contener evidencia, no admite un Down destructivo.
+            await Sql(cs, "INSERT INTO unidades_responsables_poa(id_ur,ejercicio,cve_ur) VALUES('ARCH',2026,'02300'); UPDATE unidades_responsables_poa SET ejercicio=2027 WHERE id_ur='ARCH'");
+            Check(await Reject(() => db.GetService<IMigrator>().MigrateAsync("20261029163206_VerifiedInstitutionalIdentityLinks"))
+                && Convert.ToInt32(await Sql(cs, "SELECT count(*) FROM procedimientos_ur_por_ejercicio WHERE cve_ur='02300'")) == 2,
+                "el historial conserva ambos ejercicios y la reversión con metadatos se rechaza");
 
             var legacy = await Fresh("legacy");
             foreach (var file in Directory.GetFiles(Path.Combine(database.Workspace, "tests/TDV2.NativeVerification/LegacySchema"), "*.sql").Order())
@@ -146,12 +152,12 @@ internal static class MigrationTests
                     && (await partialDb.Database.GetAppliedMigrationsAsync()).Count() == 1, "fallo en segunda migración revierte datos e historial");
                 await Sql(partial, "DROP TRIGGER fail_seed ON sincronizacion_configuracion; DROP FUNCTION fixture_fail_seed()");
                 await partialDb.Database.MigrateAsync();
-                Check((await partialDb.Database.GetAppliedMigrationsAsync()).Count() == 14, "reanudación aplica sólo la pendiente");
+                Check((await partialDb.Database.GetAppliedMigrationsAsync()).Count() == 15, "reanudación aplica sólo la pendiente");
                 await partialDb.GetService<IMigrator>().MigrateAsync("0");
                 Check(Convert.ToInt32(await Sql(partial, "SELECT count(*) FROM pg_tables WHERE schemaname='public' AND tablename <> '__EFMigrationsHistory'")) == 0,
                     "Down revierte únicamente las tablas EF en la base desechable");
                 await partialDb.Database.MigrateAsync();
-                Check((await partialDb.Database.GetAppliedMigrationsAsync()).Count() == 14, "Up después de Down recrea esquema y configuración pausada");
+                Check((await partialDb.Database.GetAppliedMigrationsAsync()).Count() == 15, "Up después de Down recrea esquema y configuración pausada");
             }
             var upgrade = await Fresh("upgrade");
             await using (var previous = Context(upgrade))
@@ -306,7 +312,7 @@ internal static class MigrationTests
             }
             Check(await Reject(() => Sql(cs, "DELETE FROM unidades_responsables_poa WHERE id_ur='EF'")), "FK impide borrar UR con formato");
             Check(await Reject(() => Sql(cs, "INSERT INTO sincronizacion_configuracion(id) VALUES(2)")), "CHECK limita configuración a id=1");
-            Check((await db.ResponsibleUnits.AsNoTracking().SingleAsync()).EmployeeNumber == "00001", "EF conserva ceros iniciales del empleado");
+            Check((await db.ResponsibleUnits.AsNoTracking().SingleAsync(u => u.Id == "EF")).EmployeeNumber == "00001", "EF conserva ceros iniciales del empleado");
             var report = new { utc = DateTimeOffset.UtcNow, realPostgreSql = true, passed = checks.Count, checks,
                 schemaSha256 = DatabaseInspection.Hash(columns + "\n" + constraints + "\n" + indexes),
                 legacyDifference = "Unicidades nullable pasan de restricciones UNIQUE a índices UNIQUE; se añade el índice de FK en configuración." };

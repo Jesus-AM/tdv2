@@ -136,11 +136,13 @@ internal static class DigitalPopulationDiagnosticTests
                 var result = await Diagnose(); Check(result.Code == 1);
                 var issues = Data(result.Rows,"population.validation")["Issues"]!;
                 Check(issues["unit_missing"]!.GetValue<int>()==1 && issues["origin_multiple"]!.GetValue<int>()==1);
+                Check((bool?)Data(result.Rows,"population.validation")["verified"] == true && result.Text.Contains("UNLOCATED"));
                 Check(Data(result.Rows,"survey.counts")["finalizedStored"]!.GetValue<int>()==6);
                 var s = (await aggregate.Read(Scope(),null,null,default)).Summary;
                 Check(s is {Target:10, Completed:6, InProgress:2, NotStarted:2, Participation:60});
                 var a = (await aggregate.Read(Scope(),"A",2,default)).Summary;
-                Check(a.Target is null && a.PopulationProblem=="integrity" && a.ConfirmedCompleted==6 && a.Participation is null);
+                Check(a is {Target:9, Completed:6, InProgress:2, NotStarted:1, PopulationProblem:null}
+                    && a.Participation == 100d * 6 / 9 && s.UnlocatedPeople == 1);
                 await File.WriteAllTextAsync(Path.Combine(fixture.Artifacts,"diagnostic-incidence.jsonl"),result.Text);
             } finally { await fixture.Sql("UPDATE fixture_users SET \"ID_UR\"='A4',origen_ur='adscripcion' WHERE usuario_id=10"); }
         });
@@ -344,9 +346,9 @@ internal static class DigitalPopulationDiagnosticTests
                 Check(all.Units.Single(u=>u.Id==branch.Id).Summary.Participation==25 && all.Units.Single(u=>u.Id=="9500").Summary.Target is null);
                 await fixture.Sql("""UPDATE fixture_users SET "ID_UR"=NULL,origen_ur='multiple' WHERE usuario_aplicacion_id=50""");
                 var partial = (await aggregate.Read(BranchScope(),branch.Id,null,default)).Summary;
-                Check(partial.Target is null && partial.Participation is null && partial.ConfirmedCompleted==1 && partial.ConfirmedInProgress==2);
+                Check(partial is {Target:4, Completed:1, InProgress:2, NotStarted:1, Participation:25, PopulationProblem:null});
                 await File.WriteAllTextAsync(Path.Combine(fixture.Artifacts,"branch-pending.json"),JsonSerializer.Serialize(
-                    await aggregate.Read(BranchScope(),branch.Id,null,default),DigitalInstrument.Json));
+                    all,DigitalInstrument.Json));
             } finally { await fixture.Sql("DELETE FROM fixture_roles WHERE usuario_aplicacion_id=50; DELETE FROM fixture_users WHERE usuario_aplicacion_id=50"); }
         });
         await Test("Un canónico con dos adscripciones de A cuenta una sola vez en A; su dependencia queda pendiente", async () => {
@@ -370,7 +372,7 @@ internal static class DigitalPopulationDiagnosticTests
             var other = BranchScope("responsable_ur","0004");
             var a = (await aggregate.Read(BranchScope(),branch.Id,null,default)).Summary;
             var b = (await aggregate.Read(other,"9500",null,default)).Summary;
-            Check(a is {Target:3,Completed:0,Participation:0} && b is {Target:1,Completed:1,Participation:100,Maturity:null,Knowledge:{Evaluated:1,Score:0}});
+            Check(a is {Target:3,Completed:0,Participation:0,Maturity:null} && b is {Target:1,Completed:1,Participation:100,Maturity:0,Knowledge:{Evaluated:1,Score:0}});
             Check((await aggregate.Read(other,null,null,default,finalizedOnly:true)).Summary.Completed==0);
             Check((await aggregate.Read(BranchScope(),branch.Id,null,default,finalizedOnly:true)).Summary.Completed==1);
             foreach (var historical in new[]{true,false})

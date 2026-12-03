@@ -1,5 +1,50 @@
 # Estado de migración TDV2
 
+## 2026-12-03 · Procedimientos institucionales entre ejercicios
+
+**Implementado localmente.** El listado y la ruta vigente de una UR usan el formato original al consultar, reservar, autoguardar y enviar. La ficha muestra su ejercicio histórico. El directorio conserva las UR retiradas con captura y exige alcance vigente al abrirlas. Una correspondencia ambigua requiere revisión. [Archivos, reglas y migración](docs/migracion/FORMATOS_UR.md).
+
+**Probado.** En PostgreSQL desechable se reprodujo el borrador vacío al cambiar el ID (`native-postgres-20261203-203630-7803452f`). Tras la corrección pasaron diez comprobaciones, incluido Edge con dependencias directa e indirecta de la 23000, cuenta de otra rama, retiro y reaparición (`native-postgres-20261203-211519-b576aee8`). El borrador mantuvo el inventario inicial aun después de que ILDA incorporó datos en 2027. La consulta de diagnóstico recorrió ambos ejercicios con el esquema anterior y el nuevo. Pasaron 86 regresiones de edición y autorización (`native-postgres-20261203-210615-012ff1c3`), 60 regresiones de sincronización y participación (`native-postgres-20261203-210615-bfeffe9f`), ocho de inventario y entregas (`native-postgres-20261203-211519-4fb8928e`), 74 comprobaciones de migraciones EF en PostgreSQL (`native-postgres-20261203-210821-31b3cf1e`), 116 de dominio/HTTP y 106 del frontend. TypeScript y Vite compilaron.
+
+**Pendiente institucional.** El operador puede ejecutar el [diagnóstico de solo lectura](scripts/diagnostico-formatos-23000.sql) antes de aplicar la migración. Una jerarquía que el SII ya sobrescribió sin dejar rastro en la réplica requiere el catálogo de ese ejercicio para acreditar la correspondencia.
+
+## 2026-12-03 · Desplazamiento de Detalle por unidad
+
+**Implementado localmente.** En Avance por dependencia, las filas de Detalle por unidad tienen desplazamiento propio. El buscador queda fuera de esa zona. Los encabezados de columna en escritorio y el nombre de la unidad en las fichas móviles permanecen visibles durante el recorrido.
+
+**Probado.** Edge y PostgreSQL aislado presentaron 28 unidades. A 1440 × 1000, la rueda desplazó las filas 240 px con el buscador y los encabezados en su sitio. Tab desde el buscador y Fin llevaron a la última unidad. A 390 × 844, un gesto táctil emulado desplazó las fichas 114 px. Al buscar una sola UR, la altura pasó de 600 a 177 px en escritorio y de 633 a 605 px en móvil. En ambos anchos conservó 4 personas, 1 finalizada, 2 en curso, 1 sin iniciar y 25 %. Pasaron 14 comprobaciones de Competencias (`native-postgres-20261203-201452-babe22be`) y el recorrido de reentrada y módulos de MIDE en Edge (`native-postgres-20261203-201129-b90f7ac1`).
+
+**Pendiente.** El archivo `scroll-detalle-por-unidad.patch` no se encontró en la ubicación indicada. Se pudo verificar el comportamiento de la implementación local. El cotejo con el parche original queda pendiente.
+
+## 2026-12-03 · Reentrada al primer GET de MIDE
+
+**Implementado.** Si el documento solicitado detecta el vencimiento, `SessionExpiryMiddleware` completa el cierre y envía ese mismo GET a `/connect` con el retorno local validado. Una sesión ya marcada sigue el mismo camino. La comprobación en segundo plano conserva el regreso a la portada. [Flujo de reentrada en MIDE](docs/migracion/MIDE.md#vencimiento-y-nueva-entrada).
+
+**Reproducción previa.** En Edge con PostgreSQL desechable, el primer GET a `/mide` recibió 302 con `Location: /`. La prueba de regresión detectó esa respuesta en `native-postgres-20261203-193733-5fa621f1`.
+
+**Probado localmente.** Edge registró `GET /mide → 302 /connect?returnUrl=%2Fmide → /mide/administracion` en una sola navegación. También abrió `/mide/` y recuperó la pestaña administrativa de Glosario con la sesión recién vencida o ya marcada. Entrar y recargar al minuto 119 conservó el vencimiento original. El temporizador llevó la pestaña a la portada una sola vez. La API devolvió 401, la pestaña antigua recibió 409 sin cerrar la sesión nueva y MIDE mostró los avisos 403 y 503. Estos casos pasaron en dos ejecuciones. En la primera (`native-postgres-20261203-194130-fa8c5528`), una comprobación posterior de «Mi espacio» en una página con acceso denegado agotó la espera. En la repetición (`native-postgres-20261203-194816-b7756393`) pasó el recorrido completo de MIDE con cuatro cuentas. Pasaron además las seis regresiones del servidor de sesión (`native-postgres-20261203-194130-41dac5ae`), las cuatro pruebas del temporizador y la compilación Release del verificador.
+
+**Pendiente institucional.** La comprobación del primer intento en el sitio publicado corresponde al operador después de publicar el cambio.
+
+## 2026-12-03 · Detalle por unidad de Competencias digitales
+
+**Implementado.** Avance por dependencia usa el padrón vigente de la UR y sus dependientes para los estados, los dos puntajes y las respuestas fuera de funciones. La API extrae del informe definitivo las métricas del titular confirmado aunque se haya trasladado. Las incidencias de identidad o adscripción se señalan en las ramas candidatas. Las personas sin ubicación identificable tienen un aviso en el total institucional. [Reglas del detalle y de los puntajes](docs/competencias-digitales/GUIA.md#conocimientos-fuera-de-las-funciones-del-puesto).
+
+| Archivos modificados | Ubicación |
+|---|---|
+| `PostgresNexoPopulation.cs` | `tdv2/Integrations/Nexo/` |
+| `DigitalAggregates.cs` | `tdv2/Competencias/` |
+| `Aggregates.tsx`, `types.ts` | `ClientApp/resources/js/competencias/` |
+| `DigitalPopulationTests.cs`, `DigitalPopulationDiagnosticTests.cs`, `DigitalPopulationReadOnly.cs`, `DigitalTests.cs` | `tests/TDV2.NativeVerification/` |
+| `digital-population-ui.mjs`, `digital-registered-counts-ui.mjs` | `ClientApp/tests/browser/` |
+| `GUIA.md`, `ESTADO_MIGRACION.md` | `docs/competencias-digitales/` y la raíz del proyecto |
+
+**Probado localmente.** En Edge, la fila de cuatro personas y las tarjetas filtradas mostraron una finalizada, dos en curso, una sin iniciar y 25 %. La entrega realizada en otra rama aportó 0 % de madurez, 2.67 / 100 de conocimientos y dos respuestas fuera del puesto. Agregar una persona sin UR llevó el total institucional de 118 a 119 y conservó las cifras de la rama. Se comprobó la raya con explicación accesible en una unidad vacía, un cero evaluado en ambos puntajes, una ambigüedad localizada y una falla de lectura colectiva.
+
+Con PostgreSQL desechable pasaron 19 pruebas del diagnóstico (`native-postgres-20261203-191902-7ef62140`) y 14 de Competencias, incluido el recorrido en Edge (`native-postgres-20261203-191902-32b63cc3`). Pasaron también el escenario de correspondencia pendiente en Edge a 1440, 900 y 390 px con transporte simulado, las 106 pruebas de frontend, TypeScript, Vite y la compilación Release. Para repetir la prueba integrada, usar `scripts/Test-NativePostgres.ps1 -DirectStart -NoBuild -DigitalOnly` con `TDV2_DIGITAL_POPULATION_UI=1`, `TDV2_DIGITAL_PROGRESS_ONLY=1` y `TDV2_TEST_CASE_PREFIX=Población:|Agregados:|Reapertura:|Metas manuales` tras compilar la aplicación y el verificador.
+
+**Pendiente institucional.** La contrastación con el padrón vigente de la publicación institucional corresponde al operador. El cambio se aplica en el código de consulta y presentación.
+
 ## 2026-12-03 · Menú persistente y guardado de MIDE
 
 **Implementado.** Administración, Guía de uso y Glosario navegan con el enrutador de TDV2 y conservan el lateral. Las tablas y los diálogos comparan la edición con la respuesta del servidor. Revertir los campos deshabilita el guardado. Un fallo conserva el borrador y un envío pendiente bloquea duplicados. [Archivos modificados](docs/migracion/MIDE.md#navegación-entre-módulos-y-guardado-en-administración).

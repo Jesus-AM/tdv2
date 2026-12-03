@@ -50,10 +50,16 @@ internal static partial class NativeTests
             await SeedStage(database, content); await database.Sql("UPDATE formatos_ur SET ejercicio=2025,porcentaje=37");
             var original = await database.Scalar("SELECT row_to_json(f)::text FROM formatos_ur f");
             await Login(app, client); await Csrf(client); var tab = Guid.NewGuid();
-            var props = await Form(client); var live = await Live(client, tab);
+            Check((await client.GetAsync("/formatos/A")).StatusCode == HttpStatusCode.Conflict);
+            await database.Sql("UPDATE fixture_roles SET rol_clave='administrador'");
+            var rows = (await Json(await client.GetAsync("/inicio")))["props"]!["formatos"]!.AsArray();
+            var archive = rows.Single(r => r!["ejercicio"]!.GetValue<int>() == 2025)!;
+            var url = archive["url"]!.ToString();
+            var props = (await Json(await client.GetAsync(url)))["props"]!;
+            var live = await Live(client, tab, archive["id_ur"]!.ToString());
             Check(!props["editable"]!.GetValue<bool>() && !live["editable"]!.GetValue<bool>() && live["porcentaje"]!.GetValue<int>() == 37);
             Check(JsonNode.DeepEquals(content, live["contenido"]) && JsonNode.DeepEquals(content, props["contenido"]));
-            Check((await client.PostAsJsonAsync("/formatos/A/reservas", Edit(tab, new BlockRequest("identificacion:inicial", 0)))).StatusCode == HttpStatusCode.Conflict);
+            Check((await client.PostAsJsonAsync(url + "/reservas", Edit(tab, new BlockRequest("identificacion:inicial", 0)))).StatusCode == HttpStatusCode.Forbidden);
             Check(Equals(original, await database.Scalar("SELECT row_to_json(f)::text FROM formatos_ur f")));
         });
         Test("Edición/etapa: alias Nexo, entrada única, ruta y revocación efectiva", async (app, client) =>

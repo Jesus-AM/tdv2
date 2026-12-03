@@ -88,7 +88,13 @@
 .cd-site .cd-participation-table th:first-child{width:34%;min-width:0;max-width:none}
 .cd-site .cd-participation-table thead th{position:static;white-space:normal;letter-spacing:0;text-transform:none;font-size:.85rem}
 .cd-site .cd-participation-table thead{background:var(--uacj-soft)}
+.cd-site .cd-unit-detail{max-height:min(60vh,38rem);overflow:auto;overscroll-behavior-y:contain}
+@media(min-width:1001px){
+ .cd-site .cd-unit-detail thead{position:sticky;top:0;z-index:1}
+}
 @media(max-width:1000px){
+ .cd-site .cd-unit-detail{max-height:75svh}
+ .cd-site .cd-unit-detail tbody th[scope=row]{position:sticky;top:0;z-index:1}
  .cd-site .cd-participation-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
  .cd-site .cd-participation-table table,.cd-site .cd-participation-table tbody,.cd-site .cd-participation-table tr{display:block;width:100%}
  .cd-site .cd-participation-table tr{border:1px solid var(--cd-line);border-radius:6px;margin-bottom:14px}

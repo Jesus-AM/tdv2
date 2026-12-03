@@ -58,6 +58,8 @@ internal sealed class NativeDatabase
             GRANT SELECT,INSERT ON formato_envios_etapas TO tdv2_native_app;
             GRANT SELECT,UPDATE ON configuracion_procesos TO tdv2_native_app;
             GRANT SELECT ON unidades_responsables_poa,colaboraciones_ur TO tdv2_native_app;
+            GRANT SELECT ON procedimientos_ur_por_ejercicio TO tdv2_native_app;
+            GRANT INSERT ON procedimientos_ur_historial TO tdv2_native_app;
             GRANT UPDATE ON unidades_responsables_poa TO tdv2_native_app;
             GRANT INSERT ON unidades_responsables_poa TO tdv2_native_app;
             GRANT SELECT,INSERT,UPDATE,DELETE ON sincronizaciones_institucionales,sincronizacion_catalogos,ilda_informacion_area,sii_modulos,sincronizacion_ejecuciones,sincronizacion_configuracion TO tdv2_native_app;
@@ -71,6 +73,13 @@ internal sealed class NativeDatabase
         AppConnection = new NpgsqlConnectionStringBuilder(Admin) { Username = "tdv2_native_app", Password = password }.ConnectionString;
         NexoConnection = new NpgsqlConnectionStringBuilder(Admin) { Username = "tdv2_native_nexo", Password = password }.ConnectionString;
     }
+    // Las pruebas de migración recrean estos objetos con el propietario del clúster sintético.
+    internal Task RestoreProcedureGrants() => Sql("""
+        GRANT SELECT ON procedimientos_ur_por_ejercicio TO tdv2_native_app;
+        GRANT INSERT ON procedimientos_ur_historial TO tdv2_native_app;
+        GRANT SELECT,INSERT ON tdv2_identity_links TO tdv2_native_app;
+        """);
+
     internal async Task Reset()
     {
         await Sql("UPDATE configuracion_procesos SET version=1,niveles=ARRAY[2,3],tipos_excluidos=ARRAY['N'],actualizado_en=NULL");
@@ -80,7 +89,7 @@ internal sealed class NativeDatabase
             INSERT INTO sincronizacion_configuracion(id) VALUES(1);
             TRUNCATE users,ms_graph_tokens,activity_logs,tdv2_sessions,tdv2_oauth_attempts,formatos_ur,colaboraciones_ur,unidades_responsables_poa,
               fixture_app,fixture_users,fixture_roles,fixture_suspensions,fixture_modules,fixture_module_roles,fixture_grants RESTART IDENTITY CASCADE;
-            TRUNCATE fixture_units,fixture_delegation,fixture_delegation_roles,fixture_people,fixture_capability,fixture_representation,fixture_calls,fixture_faults RESTART IDENTITY;
+            TRUNCATE procedimientos_ur_historial,fixture_units,fixture_delegation,fixture_delegation_roles,fixture_people,fixture_capability,fixture_representation,fixture_calls,fixture_faults RESTART IDENTITY;
             ALTER SEQUENCE fixture_grant_ids RESTART WITH 900;
             GRANT SELECT ON nexo_aplicacion,nexo_usuarios,nexo_usuario_rol,nexo_modulos,nexo_modulo_rol,nexo_concesiones TO tdv2_native_nexo;
             GRANT SELECT ON nexo_delegacion,nexo_delegacion_roles TO tdv2_native_nexo;

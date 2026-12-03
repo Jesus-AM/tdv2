@@ -62,7 +62,6 @@ import { isScrollbarPointer, RecordEditingContext } from '@/lib/record-editing-c
 import type { FormPending, StageReview } from '@/Components/FormSubmissionReview';
 import { removalBlocks, removalSnapshot, removeRow, rowLabel, targetRow } from '@/lib/form-deletion';
 import type { RowTarget } from '@/lib/form-deletion';
-import { displayUnitCode } from '@/lib/area-directory';
 import { PendingFieldInput } from '@/lib/pending-field-input';
 import { BlockEditor } from '@/lib/block-editor';
 import type { EditorState, LiveForm } from '@/lib/block-editor';
@@ -77,6 +76,10 @@ type Definition = {
 const CaptureRow = memo(function CaptureRow({ render }: { dependencies: unknown[]; render: () => React.ReactNode }) { return render(); },
     (a, b) => a.dependencies.length === b.dependencies.length && a.dependencies.every((value, i) => Object.is(value, b.dependencies[i])));
 type Props = {
+    urRuta?: string;
+    avanceGuardado?: boolean;
+    avisoCatalogo?: string | null;
+    ultimaDependencia?: string | null;
     entrega?: StageReview;
     unidad: Unit;
     contenido: FormContent;
@@ -122,7 +125,7 @@ export default function FormatoUR(props: Props) {
     const page = usePage();
     return (
         <AuthenticatedLayout>
-            <ParticipantPhotos key={`${props.unidad.id_ur}:${page.props.contextoEdicion}:${page.props.simulacion?.expiresAt || ''}`}>
+            <ParticipantPhotos key={`${props.urRuta ?? props.unidad.id_ur}:${page.props.contextoEdicion}:${page.props.simulacion?.expiresAt || ''}`}>
                 <Editor {...props} />
             </ParticipantPhotos>
         </AuthenticatedLayout>
@@ -247,7 +250,7 @@ function Editor(props: Props) {
         const connection = new HubConnectionBuilder().withUrl('/form-events', {
             headers: { 'X-CSRF-TOKEN': String(shared.csrfToken || ''), 'X-TDV2-Context': shared.contextoEdicion || 'own' },
         }).withAutomaticReconnect([0, 2000, 5000, 10000]).configureLogging(LogLevel.None).build();
-        const watch = () => connection.stream<LiveForm>('Watch', props.unidad.id_ur, shared.contextoEdicion || 'own', engine.tabId)
+        const watch = () => connection.stream<LiveForm>('Watch', props.urRuta ?? props.unidad.id_ur, shared.contextoEdicion || 'own', engine.tabId)
             .subscribe({ next: value => engine.receive(value), complete: () => {}, error: () => { engine.connectionLost(); void engine.refresh(); } });
         void engine.refresh();
         connection.onreconnecting(() => engine.connectionLost());
@@ -257,7 +260,7 @@ function Editor(props: Props) {
         window.addEventListener('offline', offline); window.addEventListener('online', online);
         void connection.start().then(() => { if (!disposed) watch(); }).catch(() => engine.connectionLost());
         return () => { disposed = true; window.removeEventListener('offline', offline); window.removeEventListener('online', online); void connection.stop(); };
-    }, [engine, props.unidad.id_ur, shared.contextoEdicion, shared.csrfToken]);
+    }, [engine, props.urRuta, props.unidad.id_ur, shared.contextoEdicion, shared.csrfToken]);
     function blockNotice(key: string) {
         return <BlockEditingStatus engine={engine} state={state} blockKey={key} />;
     }
@@ -822,7 +825,7 @@ function Editor(props: Props) {
                 ])}
             </>
         ),
-        revision: () => <FormSubmissionReview delivery={delivery} area={`${displayUnitCode(props.unidad.cve_ur)} · ${props.unidad.desc_ur}`}
+        revision: () => <FormSubmissionReview delivery={delivery} area={`${props.unidad.cve_ur} · ${props.unidad.desc_ur}`}
             canSubmit={state.canSubmit} settled={settled} busy={otherEditing} autosave={autosave}
             submitting={sending} saveAction={saveAction}
             onNavigate={navigatePending} onSubmit={() => void reviewForSubmission()} />,
@@ -1023,7 +1026,7 @@ function Editor(props: Props) {
     };
     return (
         <>
-            <Head title={`Procedimientos Institucionales · ${displayUnitCode(props.unidad.cve_ur)}`} />
+            <Head title={`Procedimientos Institucionales · ${props.unidad.cve_ur}`} />
             <div className="page">
                 <Button
 
@@ -1035,24 +1038,25 @@ function Editor(props: Props) {
                 </Button>
                 <PageHeading
                     title="Procedimientos Institucionales"
-                    description={`${displayUnitCode(props.unidad.cve_ur)} · ${props.unidad.desc_ur}`}
+                    description={`${props.unidad.cve_ur} · ${props.unidad.desc_ur}${props.entrega?.etapa.ejercicio ? ` · Ejercicio ${props.entrega.etapa.ejercicio}` : ''}`}
                     actions={
                         <Box sx={{ minWidth: 135 }}>
                             <Typography variant="caption" color="text.secondary">
-                                {state.submitted || props.enviadoEn ? 'Avance guardado' : 'Avance de captura confirmado'}
+                                {state.submitted || props.enviadoEn || props.avanceGuardado ? 'Avance guardado' : 'Avance de captura confirmado'}
                             </Typography>
                             <Typography variant="h2" color="primary" sx={{ my: 0.5 }}>
-                                {state.submitted || props.enviadoEn ? state.progress : state.initialized ? state.stageProgress : props.porcentajeEtapa}%
+                                {state.submitted || props.enviadoEn || props.avanceGuardado ? state.progress : state.initialized ? state.stageProgress : props.porcentajeEtapa}%
                             </Typography>
                             <LinearProgress
                                 variant="determinate"
-                                value={state.submitted || props.enviadoEn ? state.progress : state.initialized ? state.stageProgress : props.porcentajeEtapa}
+                                value={state.submitted || props.enviadoEn || props.avanceGuardado ? state.progress : state.initialized ? state.stageProgress : props.porcentajeEtapa}
                                 sx={{ height: 5, borderRadius: '12px' }}
                             />
                         </Box>
                     }
                 />
                 {!state.initialized && <LinearProgress aria-label="Cargando estado de colaboración" sx={{ mb: 2 }} />}
+                {props.avisoCatalogo && <Typography role="status" sx={{ mb: 2 }}>{props.avisoCatalogo}{props.ultimaDependencia && ` · ${props.ultimaDependencia}`}</Typography>}
                 {(state.submitted || props.enviadoEn) && <Typography role="status" sx={{ mb: 2 }}>Enviado el {new Date(state.submitted || props.enviadoEn!).toLocaleString('es-MX')} por {state.submittedBy || props.enviadoPor || 'el responsable registrado'}. Este formato está bloqueado para edición.</Typography>}
                 {!props.editable && !props.enviadoEn && (
                     <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
@@ -1154,7 +1158,7 @@ function Editor(props: Props) {
                 <Dialog open={confirmSend !== null} onClose={() => !sending && setConfirmSend(null)} aria-labelledby="confirm-send-title">
                     <DialogTitle id="confirm-send-title">Enviar formato</DialogTitle>
                     <DialogContent>
-                        <Typography sx={{ fontWeight: 600, mb: 2 }}>{displayUnitCode(props.unidad.cve_ur)} · {props.unidad.desc_ur}</Typography>
+                        <Typography sx={{ fontWeight: 600, mb: 2 }}>{props.unidad.cve_ur} · {props.unidad.desc_ur}</Typography>
                         <Typography>Al enviar el formato, sus respuestas quedarán disponibles para consulta y ya no podrán editarse.</Typography>
                         {confirmSend && (confirmSend.version !== state.version || confirmSend.stage !== delivery?.etapa.id) && <Typography role="status" sx={{ mt: 2 }}>Las respuestas o la etapa cambiaron. Cierra esta confirmación y revisa el estado actualizado antes de enviar.</Typography>}
                         {otherEditing && <Typography role="status" sx={{ mt: 2 }}>Otra sesión está editando. Espera a que termine antes de enviar.</Typography>}

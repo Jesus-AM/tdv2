@@ -9,10 +9,11 @@ public sealed record NexoPopulationPerson(long UserId, string Employee, string? 
 {
     public bool Within(IReadOnlySet<string> units) => UnitId is not null && (PossibleUnits is null ? units.Contains(UnitId) : PossibleUnits.All(units.Contains));
 }
-public sealed record NexoScopedPopulation(NexoPopulationPerson[] People, string[] UncertainUnits, bool UnknownUnit, bool UnknownIdentity = false)
+public sealed record NexoScopedPopulation(NexoPopulationPerson[] People, string[] UncertainUnits, bool UnknownIdentity = false)
 {
-    public bool Affects(IReadOnlySet<string> units) => units.Count > 0 && (UnknownUnit || UncertainUnits.Any(units.Contains)
-        || People.Any(p => p.PossibleUnits is { } options && options.Any(units.Contains) && !p.Within(units)));
+    // Sólo una ubicación candidata dentro de la rama puede alterar su denominador.
+    public bool Affects(IReadOnlySet<string> units) => UncertainUnits.Any(units.Contains)
+        || People.Any(p => p.PossibleUnits is { } options && options.Any(units.Contains) && !p.Within(units));
 }
 // Conteos de validación, no identidades; los detalles no se publican en el reporte.
 public sealed record NexoPopulationInspection(Dictionary<string, int> Issues, NexoScopedPopulation Scoped, int Candidates)
@@ -83,7 +84,6 @@ public sealed partial class PostgresNexoProfiles
                         'canonical_conflict', (SELECT count(*) FROM (SELECT id FROM identities GROUP BY id HAVING count(*)>1) x),
                         'employee_conflict', (SELECT count(*) FROM (SELECT employee FROM identities GROUP BY employee HAVING count(DISTINCT id)>1) x)),
                     'candidates', (SELECT count(*) FROM persons WHERE id>0),
-                    'unknownUnit', EXISTS(SELECT FROM locations WHERE NOT located),
                     'uncertainUnits', ARRAY(SELECT DISTINCT l.unit FROM locations l JOIN persons p ON l.id IS NOT DISTINCT FROM p.id
                         WHERE l.unit=ANY($2) AND (p.certain IS NOT TRUE OR NOT (p.options <@ $2))),
                     'people', COALESCE((SELECT jsonb_agg(jsonb_build_object('userId',p.id,'employee',p.employee,'unitId',CASE WHEN p.certain THEN p.unit END,'email',p.email,
@@ -105,7 +105,7 @@ public sealed partial class PostgresNexoProfiles
             foreach (var person in people)
                 try { Email(person.Email); }
                 catch (DomainProblem) { issues["email"]++; }
-            return new(issues, new(people, uncertain.ToArray(), result.RootElement.GetProperty("unknownUnit").GetBoolean(), issues["canonical_id"] > 0),
+            return new(issues, new(people, uncertain.ToArray(), issues["canonical_id"] > 0),
                 result.RootElement.GetProperty("candidates").GetInt32());
     }
 }

@@ -36,6 +36,64 @@ const check = async (name, work, progress = false) => {
     await work(); report.checks.push(name); console.log('POPULATION UI PASS ' + name);
 };
 const shot = async (name, fullPage = true) => { await page.evaluate(async () => { await document.fonts.ready; }); await page.screenshot({ path: path.join(artifacts, `${mode}-${name}.png`), fullPage }); };
+async function verifyUnitDetailScroll(cells) {
+    const region = page.getByRole('region', { name: 'Detalle jerárquico de unidades' });
+    const rows = region.locator('tbody tr');
+    const search = page.getByRole('textbox', { name: 'Buscar área por clave o nombre' });
+    const header = region.getByRole('columnheader').first();
+    const scrollTop = () => region.evaluate(el => el.scrollTop);
+    const rowCount = await rows.count();
+    assert(rowCount >= 24);
+    for (const mobile of [false, true]) {
+        await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 1000 });
+        await search.evaluate(el => window.scrollBy(0, el.getBoundingClientRect().top - 150));
+        const box = await region.boundingBox();
+        const searchY = (await search.boundingBox()).y;
+        const last = rows.last();
+        const firstY = (await rows.first().boundingBox()).y;
+        const headerY = mobile ? 0 : (await header.boundingBox()).y;
+        const x = Math.round(box.x + box.width / 2), y = Math.round(box.y + box.height / 2);
+        if (mobile) {
+            const touch = await context.newCDPSession(page);
+            try {
+                await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+                await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+                for (let i = 1; i <= 6; i++) {
+                    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - i * 20 }] });
+                }
+                await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+            } finally {
+                await touch.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+                await touch.detach();
+            }
+        } else {
+            await page.mouse.move(x, y);
+            await page.mouse.wheel(0, 240);
+        }
+        await expect.poll(scrollTop).toBeGreaterThan(0);
+        const offset = await scrollTop();
+        assert((await rows.first().boundingBox()).y < firstY);
+        assert.equal((await search.boundingBox()).y, searchY);
+        await expect(search).toBeInViewport({ ratio: 1 });
+        if (!mobile) {
+            assert(Math.abs((await header.boundingBox()).y - headerY) <= 1);
+            await expect(header).toBeInViewport({ ratio: 1 });
+            await search.press('Tab');
+            await expect(region).toBeFocused();
+            await page.keyboard.press('End');
+            await expect(last).toBeInViewport({ ratio: 0.99 });
+        }
+        await search.fill('Detalle sintético');
+        await expect(rows).toHaveCount(1);
+        await expect(rows.first().locator('td')).toHaveText(cells);
+        const short = await region.boundingBox();
+        assert(short.height < box.height, `Altura de una unidad ${short.height}px, con ${rowCount} unidades ${box.height}px`);
+        (report.unitScroll ??= []).push({ input: mobile ? 'touch' : 'wheel+End', rowCount, offset, rowsHeight: box.height, singleHeight: short.height });
+        await search.fill('');
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    console.log('POPULATION UI PASS desplazamiento por rueda, Fin y gesto táctil; búsqueda de una sola UR con 25 %');
+}
 const save = async () => { const done = page.waitForResponse(r => r.url().endsWith('/api/encuesta/guardar') && r.request().method() === 'POST'); await page.getByRole('button', { name: 'Guardar avance', exact: true }).click(); assert.equal((await done).status(), 200); await expect(page.locator('.cd-save-status')).toHaveText('Avance guardado'); };
 try {
     await page.goto(origin + '/connect?returnUrl=' + encodeURIComponent(base + '/avance-dependencia'));
@@ -113,13 +171,13 @@ try {
         }
         await control('admin');
     });
-    await check('adscripción pendiente conserva el total global y las finalizadas comprobadas de la rama', async () => {
+    await check('adscripción sin UR conserva el total global y las cifras ubicadas de la rama', async () => {
         await control('population-unavailable'); await page.goto(origin + base + '/avance-dependencia');
         await expect(page.locator('.cd-kpis').first().locator('strong')).toHaveText(['113','35','11','67','30.97 %']);
         await page.goto(origin + base + '/avance-dependencia?unit=A');
-        await expect(page.locator('.cd-kpis').first().locator('strong')).toHaveText(['Pendiente','6','2','Pendiente','Pendiente']); await shot('adscripcion-pendiente');
+        await expect(page.locator('.cd-kpis').first().locator('strong')).toHaveText(['9','6','2','1','66.67 %']); await shot('adscripcion-sin-ur');
         await control('population-available'); await page.goto(origin + base + '/avance-dependencia?unit=B'); await expect(page.getByText('No hay personas que deban responder dentro del conjunto consultado.')).toBeVisible();
-        await expect(page.getByText('Sin encuestas con puntaje', { exact: true }).first()).toBeVisible(); await shot('sin-poblacion');
+        await expect(page.getByTitle('Sin encuestas finalizadas con puntaje de conocimientos digitales').first()).toBeVisible(); await shot('sin-poblacion');
     }, true);
     await check('Inicial masivo sólo pendientes de categoría, preserva parcial/NA; guardado coordinado y recarga', async () => {
         let s = await survey(); await api('POST', '/api/aviso', { generation: s.generation, version: s.instrument.notice.version }); s = await survey();
@@ -206,6 +264,75 @@ try {
             for (const width of [1440, 900, 390]) { await page.setViewportSize({ width, height: 950 }); await shot(`${reportPath}-filtros-${width}`, false); if (width > 760) assert.equal(Math.round((await page.locator('.cd-level-filter').boundingBox()).width), 150); assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)); }
         }
     });
+    await check('detalle y tarjetas: 4 personas, traslado, dos respuestas fuera del puesto, cero y UR vacía', async () => {
+        await page.setViewportSize({ width:1440, height:1000 });
+        await control('admin');
+        await control('population-detail');
+        const read = async (query = '', endpoint = 'avance') => {
+            const response = await context.request.get(origin + base + '/api/' + endpoint + query);
+            assert.equal(response.status(), 200);
+            return response.json();
+        };
+        const aggregate = await read();
+        const branch = aggregate.units.find(u => u.id === 'C').summary;
+        const filtered = (await read('?unit=C')).summary;
+        assert.deepEqual(branch, filtered);
+        assert.deepEqual([branch.target, branch.completed, branch.inProgress, branch.notStarted, branch.participation], [4,1,2,1,25]);
+        assert.equal(branch.maturity, 0);
+        assert(branch.knowledge.score > 0 && branch.knowledge.evaluated === 1);
+        assert.deepEqual(branch.outside, {basic:1, intermediate:0, advanced:1});
+        assert.equal((await read('?unit=C', 'resultados')).summary.completed, 0);
+        const child = (await read('?unit=C&level=3')).units.find(u => u.id === 'C3').summary;
+        assert.deepEqual(child, (await read('?unit=C3&level=3')).summary);
+        assert.deepEqual([child.target, child.completed, child.inProgress, child.notStarted], [3,1,2,0]);
+        const parent = page.getByRole('row', {name: /300 - Detalle sintético/});
+        const score = branch.knowledge.score.toLocaleString('es-MX', {maximumFractionDigits:2}) + ' / 100';
+        const cells = ['4','1','2','1','25 %','0 %',score,'2'];
+        await page.goto(origin + base + '/avance-dependencia');
+        await expect(parent.getByRole('cell')).toHaveText(cells);
+        await verifyUnitDetailScroll(cells);
+        await control('population-detail-unlocated');
+        await page.reload();
+        const withUnknown = await read();
+        assert.equal(withUnknown.summary.target, aggregate.summary.target + 1);
+        assert.deepEqual(withUnknown.units.find(u => u.id === 'C').summary, branch);
+        await expect(page.getByRole('alert').filter({hasText:'falta de adscripción identificable'})).toContainText('1');
+        await expect(parent.getByRole('cell')).toHaveText(cells);
+        await expect(page.getByRole('row', { name: /400 - Puntaje cero/ }).getByRole('cell')).toHaveText(['1','1','0','0','100 %','0 %','0 / 100','0']);
+        const empty = withUnknown.units.find(u => u.id === 'B');
+        const emptyRow = page.getByRole('row').filter({has: page.getByRole('rowheader', {name: new RegExp(empty.code + ' - ' + empty.name)})});
+        const emptyProgress = emptyRow.locator('[data-label="Porcentaje de avance"]');
+        await expect(emptyProgress.locator('[aria-hidden="true"]')).toHaveText('—');
+        await expect(emptyProgress).toHaveAccessibleName(/Sin población/);
+        await expect(emptyRow.locator('[data-label="Madurez del puesto"]')).toHaveAccessibleName(/Sin encuestas finalizadas con puntaje del puesto/);
+        await expect(emptyRow.locator('[data-label="Puntaje promedio de conocimientos digitales"]')).toHaveAccessibleName(/Sin encuestas finalizadas con puntaje de conocimientos digitales/);
+        await page.goto(origin + base + '/avance-dependencia?unit=C');
+        await expect(page.locator('.cd-kpis').first().locator('strong')).toHaveText(cells.slice(0,5));
+        await expect(parent.getByRole('cell')).toHaveText(cells);
+        await expect(page.getByRole('heading',{name:'Puntaje promedio de conocimientos digitales'}).locator('..').locator('strong')).toHaveText(score);
+        await expect(page.getByRole('heading',{name:'Respuestas fuera de las funciones del puesto'}).locator('..').locator('strong')).toHaveText(['1','0','1']);
+        report.unitDetail = { cells, institutionalBefore:aggregate.summary.target, institutionalAfter:withUnknown.summary.target };
+        await shot('detalle-por-unidad');
+        await page.setViewportSize({ width:390, height:844 });
+        await expect(parent.locator('td')).toHaveText(cells);
+        await page.setViewportSize({ width:1440, height:1000 });
+        await control('population-detail-ambiguous');
+        await page.goto(origin + base + '/avance-dependencia');
+        await expect(parent.getByRole('rowheader')).toContainText('pendiente en esta rama');
+        await expect(parent.locator('[data-label="Finalizadas"]')).toHaveText('1');
+        await expect(parent.locator('[data-label="En curso"]')).toHaveText('2');
+        await expect(parent.locator('[data-label="Porcentaje de avance"]')).toHaveText('Pendiente');
+        await expect(emptyProgress).toHaveAccessibleName(/Sin población/);
+        await control('population-source-down');
+        try {
+            await page.reload();
+            await expect(page.getByRole('alert').filter({hasText:'No fue posible comprobar la población'})).toBeVisible();
+            await expect(emptyRow.getByRole('cell')).toHaveText(Array(8).fill('No disponible'));
+            assert.equal((await read()).summary.populationProblem, 'source');
+        } finally {
+            await control('population-source-up');
+        }
+    }, true);
     assert.deepEqual(report.errors, []);
 } catch (error) { report.failure = error.message; await page.screenshot({ path: path.join(artifacts, 'population-failure.png') }).catch(() => {}); throw error; }
 finally { await writeFile(path.join(artifacts, `digital-population-${mode}.json`), JSON.stringify(report, null, 2)); await browser.close(); }

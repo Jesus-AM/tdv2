@@ -211,6 +211,11 @@ internal static class DigitalPopulationReadOnly
                 populationVerified = institutional ? !inspection.Scoped.UnknownIdentity : !inspection.Scoped.Affects(filtered.ToHashSet(StringComparer.Ordinal));
                 Write("population.validation", "COUNTS", new { inspection.Candidates, inspection.Issues, verified = populationVerified });
                 if (!populationVerified) { failed = true; Write("population.validation", "INCIDENCE", "POPULATION_INTEGRITY: hay personas cuya pertenencia al conjunto consultado está pendiente."); }
+                if (branch is null && !institutional && (inspection.Issues["unit_missing"] > 0 || inspection.Issues["unit_or_chain"] > 0))
+                {
+                    failed = true;
+                    Write("population.validation", "INCIDENCE", "UNLOCATED: hay adscripciones sin ubicación verificable en el diagnóstico general.");
+                }
             });
         else Write("population.validation", "SKIPPED", "Requiere aplicación y catálogo comprobados.");
 

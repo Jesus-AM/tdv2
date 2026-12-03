@@ -20,6 +20,14 @@ En cualquiera de los cinco bloques, un clic en **Inicial** o **No aplica** compl
 
 El promedio general en los reportes usa una puntuación por persona evaluable del alcance consultado. En una herramienta, cada persona aporta como máximo un nivel. Las distribuciones adicionales por Básico, Intermedio y Avanzado cuentan **respuestas**. El porcentaje de avance sigue siendo `100 × personas con envío definitivo vigente / personas con acceso vigente`.
 
+En **Avance por dependencia → Detalle por unidad**, cada fila reúne a la UR y a sus dependientes según la adscripción vigente en Nexo. Una persona sin UR identificable cuenta en el total institucional. Una adscripción con varias ubicaciones candidatas sólo deja pendiente la población de las ramas cuya pertenencia puede cambiar. Al filtrar por una UR, sus tarjetas usan el mismo conjunto que la fila.
+
+Cuando hay muchas unidades, usa la rueda sobre las filas o desliza el dedo en la vista móvil. El buscador permanece a la vista. En escritorio, los encabezados de columna acompañan el recorrido. Con el foco en el buscador, pulsa Tab para entrar en la tabla y Fin para llegar a la última unidad. Al buscar por clave o nombre, la tabla ajusta su altura a las coincidencias.
+
+Una encuesta vacía y una persona que nunca abrió la encuesta cuentan como «Sin iniciar». Una reapertura cuenta como «En curso» hasta la nueva entrega. Con población y ninguna entrega el avance es 0 %. La raya en la columna de avance indica «Sin población» y, en las columnas de puntaje, que nadie tiene una entrega evaluable para ese indicador. Una fuente inaccesible se muestra como «No disponible».
+
+Después de un traslado, la madurez del puesto, el puntaje general sobre 100 y las respuestas fuera de funciones acompañan a la persona en Avance. Se usan los valores guardados al entregar. La fila muestra la suma de las respuestas fuera de funciones con nivel Básico, Intermedio o Avanzado. El desglose por nivel está sobre la tabla. Resultados generales conserva la adscripción histórica de la entrega.
+
 La edición de preguntas sigue siendo `uacj-digital-2026-10-28.1`. El nuevo indicador tiene versión propia en el JSON del informe: `knowledge.version = 1`, `knowledge.score` y `blocks[].knowledgeScore`. Los borradores vigentes lo calculan al consultarlos y lo congelan al enviar. Un envío previo sin `knowledge` conserva su resultado original. El reporte agregado identifica cuántos informes anteriores carecen de esta medición y promedia únicamente los valores disponibles. La lectura personal o histórica recupera la instantánea guardada sin volver a puntuarla.
 
 El contrato es aditivo sobre los documentos JSON existentes. Las fórmulas de las respuestas anteriores, el catálogo del instrumento y la versión del consentimiento se conservan. Los documentos existentes pueden leerse tal como están.
