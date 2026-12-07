@@ -88,7 +88,7 @@
 .cd-site .cd-participation-table th:first-child{width:34%;min-width:0;max-width:none}
 .cd-site .cd-participation-table thead th{position:static;white-space:normal;letter-spacing:0;text-transform:none;font-size:.85rem}
 .cd-site .cd-participation-table thead{background:var(--uacj-soft)}
-.cd-site .cd-unit-detail{max-height:min(60vh,38rem);overflow:auto;overscroll-behavior-y:contain}
+.cd-site .cd-unit-detail{position:relative;max-height:min(60vh,38rem);overflow:auto;overscroll-behavior-y:contain}
 @media(min-width:1001px){
  .cd-site .cd-unit-detail thead{position:sticky;top:0;z-index:1}
 }

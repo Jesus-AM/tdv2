@@ -5,6 +5,7 @@ import axios from 'axios';
 import { Alert, Portal, Snackbar } from '@mui/material';
 import InlineCatalog, { inlineCatalogs } from './InlineCatalog';
 import CatalogEditor from './CatalogEditor';
+import ReportCatalog from './ReportCatalog';
 import Review from './Review';
 import BackupPanel from './BackupPanel';
 import { SectionTotals } from './Summary';
@@ -12,13 +13,16 @@ import { groups, type Change, type Schema, type View } from './catalog';
 
 export default function Administration({ schema, initial, canEdit }: { schema: Schema; initial: View; canEdit: boolean }) {
     const [view, setView] = useState(initial);
-    const [tab, setTab] = useState(() =>
-        new URLSearchParams(window.location.search).get('pestana') === 'glosario' ? 'glosario' : 'ratificacion',
-    );
+    const params = new URLSearchParams(window.location.search);
+    const requested = params.get('pestana') || '';
+    const record = params.get('registro') || '';
+    const [tab, setTab] = useState(groups.some(g => g.tabs.some(([key]) => key === requested)) ? requested : 'ratificacion');
+    useEffect(() => { setView(initial); }, [initial]);
     useEffect(() => {
-        setView(initial);
-        if (new URLSearchParams(window.location.search).get('pestana') === 'glosario') setTab('glosario');
-    }, [initial]);
+        if (tab !== requested || !record) return;
+        const target = document.getElementById('mide-registro-' + record);
+        if (target) { target.scrollIntoView({block:'center'}); target.focus({preventScroll:true}); }
+    }, [tab, requested, record]);
     const [busy, setBusy] = useState(false),
         [error, setError] = useState(''),
         [notice, setNotice] = useState('');
@@ -201,6 +205,7 @@ export default function Administration({ schema, initial, canEdit }: { schema: S
                         rows={view.rows}
                         modified={view.modified}
                         initialQuery={actionQuery}
+                        initialId={requested === tab ? record : undefined}
                         canEdit={canEdit}
                         busy={busy}
                         error={error}
@@ -208,6 +213,7 @@ export default function Administration({ schema, initial, canEdit }: { schema: S
                         commit={commit}
                     />
                 )}
+                {tab === 'rendicion' && <ReportCatalog view={view} canEdit={canEdit} busy={busy} commit={commit} error={error} initialTable={params.get('catalogo') || ''} initialId={record}/>}
             </fieldset>
         </div>
     );

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { chromium, expect } from '@playwright/test';
 import { verifyAdministration } from './mide-admin-guardados.mjs';
 import { captureAdministration } from './mide-admin-capturas.mjs';
+import { verifyIndicatorsAndMap, readMap } from './mide-mapa.mjs';
 import { verifyMideSession } from './mide-session.mjs';
 import { verifyModuleNavigationAndDrafts } from './mide-navigation-drafts.mjs';
 
@@ -67,15 +68,16 @@ try {
         });
     };
     const top = () => page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+    await verifyIndicatorsAndMap(page, origin);
     if (process.env.TDV2_MIDE_CAPTURE_TABS === '1') await captureAdministration(page, join(imageDir, 'pestanas'));
     await verifyModuleNavigationAndDrafts(page, origin);
     await verifyAdministration(page, origin);
-    await expect(menu.locator('button:disabled')).toHaveCount(9);
+    await expect(menu.locator('button:disabled')).toHaveCount(8);
     await expect(menu.locator('[aria-current=page]')).toHaveText('Administración');
     await expect(page.locator('header').getByRole('button', { name: 'Glosario' })).toBeEnabled();
     await page.locator('.mide-brand a').focus();
     await page.keyboard.press('Tab');
-    await expect(menu.getByRole('link', { name: 'Guía de uso' })).toBeFocused();
+    await expect(menu.getByRole('link', { name: 'Mapa de trazabilidad' })).toBeFocused();
     await page.locator('#mide-main').focus();
     const matrix = menu.getByRole('button', { name: 'Matriz de indicadores' });
     await expect(matrix).toHaveAttribute('data-path', '/mide/matriz');
@@ -264,7 +266,13 @@ try {
         await p.goto(origin + '/connect?returnUrl=/mide');
         return p;
     }
+    const mapOnly = await account('mapa');
+    await readMap(mapOnly, origin, true);
+    assert.equal((await mapOnly.goto(origin+'/mide/administracion')).status(),403);
+    await mapOnly.context().close();
     const supervisor = await account('supervisor');
+    await readMap(supervisor, origin, false);
+    await supervisor.goto(origin+'/mide/administracion');
     await expect(supervisor).toHaveURL(origin + '/mide/administracion');
     await supervisor.locator('[data-indicator="I1"]').getByRole('button', { name: 'Pesos y acciones' }).click();
     const detail = supervisor.getByRole('dialog');
@@ -344,7 +352,7 @@ try {
 
     const disabled = menu.locator('button:disabled');
     const paths = await disabled.evaluateAll((buttons) => buttons.map((b) => b.dataset.path));
-    assert.equal(paths.length, 9);
+    assert.equal(paths.length, 8);
     assert(paths.includes('/mide/matriz'));
     for (const path of paths) {
         await page.goto(origin + '/mide/administracion');
@@ -371,6 +379,11 @@ try {
             await expect(reader.locator('dt').filter({ hasText: 'UACJ' }).first()).toBeVisible();
             await expect(reader.getByRole('link', { name: 'Editar glosario' })).toHaveCount(0);
         }
+        for (const width of [1280,390]) {
+            await reader.setViewportSize({width,height:width===390 ? 844 : 800});
+            assert.equal((await reader.goto(origin+'/mide/mapa')).status(),403);
+            await expect(reader.getByRole('link',{name:'Mi espacio'})).toBeVisible();
+        }
         for (const path of ['/mide/administracion', key === 'guia' ? '/mide/glosario' : '/mide/guia']) {
             assert.equal((await reader.goto(origin + path)).status(), 403);
             await expect(reader.getByRole('link', { name: 'Mi espacio' })).toBeVisible();
@@ -379,7 +392,7 @@ try {
     }
     assert.deepEqual(errors, []);
     console.log(
-        'PASS Edge MIDE: cuatro cuentas, 14 pestañas por rol, alta/edición/baja y bitácora, escritura 403, nueve módulos bloqueados, búsqueda y retorno por teclado en ambos anchos. Capturas en ' +
+        'PASS Edge MIDE: cinco cuentas, Mapa en escritorio y móvil, 14 pestañas por rol, alta/edición/baja y bitácora, escritura 403, ocho módulos bloqueados, búsqueda y retorno por teclado en ambos anchos. Capturas en ' +
             imageDir,
     );
 } finally {

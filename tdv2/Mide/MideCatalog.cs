@@ -36,6 +36,9 @@ public sealed class MideCatalog
         foreach (var key in new[] { "indicadoresPlan", "indicadoresPolitica" })
             if (rows.TryGetValue(key, out var indicators) && indicators is not null)
                 foreach (var indicator in indicators) indicator?.TryAdd("evaluation", "");
+        foreach (var key in new[] { "indicadoresPolitica", "accionesPolitica", "indicadoresPlan", "accionesPlan" })
+            if (rows.TryGetValue(key, out var records) && records is not null)
+                foreach (var record in records) record?.TryAdd("decision", "");
         foreach (var key in new[] { "pilares", "metas", "lineamientos", "instrumentos" })
             if (rows.TryGetValue(key, out var list) && list is not null)
                 foreach (var row in list)
@@ -90,7 +93,7 @@ public sealed class MideCatalog
                     if (field.Kind == "evaluation") MideEvaluation.Validate(v);
                     if (field.Kind is "sections" or "object") ValidateDocument(field.Kind, v, original?.GetValueOrDefault(field.Key));
                 }
-                if (key == "indicadoresPolitica" && id != "IP" + row["parent"]) throw Invalid("La clave del indicador debe corresponder al lineamiento.");
+                if (key == "indicadoresPolitica" && !Regex.IsMatch(id, @"\AIP" + Regex.Escape(row["parent"]) + @"(?:-(?:[2-9]|[1-9][0-9]+))?\z")) throw Invalid("La clave del indicador debe corresponder al lineamiento.");
                 if (key == "lineamientos" && original is not null && original["pillar"] != row["pillar"]) throw Invalid("Conserva el pilar del lineamiento original.");
             }
             if (!table.Remove && contract.Rows[key].Any(r => !ids.Contains(r["id"]))) throw Invalid("Faltan registros de " + table.Title + ".");

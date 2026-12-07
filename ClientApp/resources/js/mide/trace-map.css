@@ -1,0 +1,117 @@
+.mide-map {
+    min-width: 0;
+}
+.mide-map nav,
+.map-tools,
+.map-legend {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+    margin: 0.75rem 0;
+}
+.mide-map nav button[aria-pressed='true'] {
+    background: #213455;
+    color: white;
+}
+.map-tools select,
+.map-tools input[type='search'] {
+    max-width: 100%;
+    padding: 0.4rem;
+    border: 1px solid #a7b3c1;
+    border-radius: 4px;
+    font: inherit;
+}
+.map-tools select {
+    max-width: min(265px, 100%);
+}
+.map-counts {
+    display: flex;
+    flex-wrap: wrap;
+    margin: 0.75rem 0;
+    gap: 1px;
+}
+.map-counts div {
+    flex: 1 1 130px;
+    padding: 0.65rem;
+    background: #f0f4f8;
+}
+.map-counts strong {
+    display: block;
+    color: #213455;
+    font-size: 1.25rem;
+}
+.mide-map .mide-panel {
+    margin-block: 0.75rem;
+}
+.map-matches,
+.mide-map details ul {
+    max-height: 14rem;
+    overflow: auto;
+}
+.map-matches button {
+    display: block;
+    text-align: left;
+}
+.map-ficha button,
+.map-ficha a {
+    margin: 0.2rem;
+}
+.map-scroll {
+    max-width: 100%;
+    max-height: 72vh;
+    overflow: auto;
+    overscroll-behavior: contain;
+    border: 1px solid #dce3eb;
+    background: white;
+}
+.map-scroll svg {
+    display: block;
+    max-width: none;
+}
+.map-scroll g[role='button'] {
+    cursor: pointer;
+}
+.map-scroll g:focus-visible rect:first-of-type {
+    stroke: #001d57;
+    stroke-width: 4;
+}
+.map-legend {
+    font-size: 0.85rem;
+}
+.map-legend i {
+    display: inline-block;
+    width: 0.65rem;
+    height: 0.65rem;
+    border-radius: 2px;
+}
+.map-validating {
+    border: 1px dashed #627585;
+    padding-inline: 0.2rem;
+}
+@media print {
+    .mide-site:has(.mide-map) aside,
+    .mide-map nav,
+    .mide-map .map-tools,
+    .mide-map .map-matches,
+    .mide-map .map-ficha button,
+    .mide-map .map-ficha a,
+    .mide-site:has(.mide-map) .mide-support-button {
+        display: none;
+    }
+    .mide-site:has(.mide-map),
+    .mide-site:has(.mide-map) main {
+        display: block;
+        width: 100%;
+        margin: 0;
+    }
+    .map-scroll {
+        overflow: visible;
+        max-height: none;
+    }
+    .map-scroll svg {
+        width: 100%;
+        height: auto;
+        max-height: 240mm;
+    }
+}

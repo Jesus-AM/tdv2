@@ -33,6 +33,9 @@ namespace Tdv2.Mide.Migrations
                     b.Property<string>("Catalog")
                         .HasColumnType("jsonb");
 
+                    b.Property<string>("Reporting")
+                        .HasColumnType("jsonb");
+
                     b.Property<long>("Version")
                         .IsConcurrencyToken()
                         .HasColumnType("bigint");

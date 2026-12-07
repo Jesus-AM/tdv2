@@ -1,5 +1,13 @@
 # Estado de migración TDV2
 
+## 2026-12-07 · Indicadores y mapa de MIDE
+
+**Implementado.** Varios indicadores pueden compartir lineamiento con claves generadas bajo el bloqueo de versión. El diálogo de pesos prepara las acciones antes del guardado y exige exactamente 100 % en Política. La clave Nexo `mapa` habilita dos vistas de consulta con selección por teclado y exportaciones filtradas. Las fichas enlazan a su registro administrativo con el permiso efectivo de edición. [Configuración y migración](docs/migracion/MIDE.md).
+
+**Probado localmente.** En PostgreSQL desechable y Edge se comprobaron los pesos 60/40 y 100 en dos indicadores del mismo lineamiento, la reserva de claves archivadas, la cancelación y el rechazo HTTP 422 a 99,9 %. En ambas vistas se probaron SVG, PNG, CSV y PDF con filtros a 1280 y 390 px, y el desplazamiento táctil del diagrama. El acceso aislado incluyó Administrador, Supervisor, sólo Mapa y cuentas de Guía o Glosario sin Mapa. Se comprobó además el filtro de decisión, la evaluación anual independiente y la modificación de una meta POA desde su ficha, incluida su nueva acción vinculada. La ejecución `native-postgres-20261207-175603-02694dd6` completó los recorridos por rol. Al seleccionar una meta del Plan, «Mostrar solo lo conectado» incluyó los dos indicadores de Política que contribuyeron a través del mismo lineamiento. Pasaron 116 pruebas de dominio y HTTP y 107 de frontend. Compilaron .NET, TypeScript y Vite.
+
+**Pendiente institucional.** Aplicar explícitamente `20261207120000_MapReporting` a la base de MIDE y comprobar las asignaciones y rutas de la publicación Nexo del ambiente.
+
 ## 2026-12-03 · Procedimientos institucionales entre ejercicios
 
 **Implementado localmente.** El listado y la ruta vigente de una UR usan el formato original al consultar, reservar, autoguardar y enviar. La ficha muestra su ejercicio histórico. El directorio conserva las UR retiradas con captura y exige alcance vigente al abrirlas. Una correspondencia ambigua requiere revisión. [Archivos, reglas y migración](docs/migracion/FORMATOS_UR.md).
@@ -9,6 +17,10 @@
 **Pendiente institucional.** El operador puede ejecutar el [diagnóstico de solo lectura](scripts/diagnostico-formatos-23000.sql) antes de aplicar la migración. Una jerarquía que el SII ya sobrescribió sin dejar rastro en la réplica requiere el catálogo de ese ejercicio para acreditar la correspondencia.
 
 ## 2026-12-03 · Desplazamiento de Detalle por unidad
+
+**Fin de página.** El contenedor de la tabla usa `position: relative` para que las etiquetas de lectura accesible con posición absoluta permanezcan dentro del área desplazable.
+
+**Probado en Edge.** Antes del ajuste, con 28 unidades a 1440 × 1000 había 1226,61 px de desplazamiento después del pie de la UACJ. Con el ajuste, la diferencia entre el borde inferior del pie y el final de la página fue menor de medio píxel con 28 unidades, una coincidencia y una búsqueda vacía, tanto a 1440 × 1000 como a 390 × 844. La última UR y su última celda quedaron visibles al usar Fin en escritorio y gestos táctiles emulados en móvil. Se verificaron las etiquetas accesibles de las cifras sin población o puntaje evaluable con PostgreSQL aislado (`native-postgres-20261203-230344-21bc1163`).
 
 **Implementado localmente.** En Avance por dependencia, las filas de Detalle por unidad tienen desplazamiento propio. El buscador queda fuera de esa zona. Los encabezados de columna en escritorio y el nombre de la unidad en las fichas móviles permanecen visibles durante el recorrido.
 

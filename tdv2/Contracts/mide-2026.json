@@ -340,6 +340,15 @@
           "label": "Evaluación anual OCDE-CAD",
           "kind": "evaluation",
           "maxLength": 32000
+        },
+        {
+          "key": "decision",
+          "label": "Decisión de revisión",
+          "choices": [
+            "Se queda igual",
+            "Modificar",
+            "Eliminar"
+          ]
         }
       ],
       "create": true,
@@ -625,6 +634,15 @@
             "Adopción y cultura",
             "Beneficios"
           ]
+        },
+        {
+          "key": "decision",
+          "label": "Decisión de revisión",
+          "choices": [
+            "Se queda igual",
+            "Modificar",
+            "Eliminar"
+          ]
         }
       ],
       "create": true,
@@ -796,6 +814,15 @@
           "label": "Evaluación anual OCDE-CAD",
           "kind": "evaluation",
           "maxLength": 32000
+        },
+        {
+          "key": "decision",
+          "label": "Decisión de revisión",
+          "choices": [
+            "Se queda igual",
+            "Modificar",
+            "Eliminar"
+          ]
         }
       ],
       "create": true,
@@ -1084,6 +1111,15 @@
           "key": "shared",
           "label": "Medición compartida con una acción del Plan",
           "ref": "accionesPlan"
+        },
+        {
+          "key": "decision",
+          "label": "Decisión de revisión",
+          "choices": [
+            "Se queda igual",
+            "Modificar",
+            "Eliminar"
+          ]
         }
       ],
       "create": true,

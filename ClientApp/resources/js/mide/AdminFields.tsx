@@ -40,7 +40,10 @@ export function AreaButtons({
     );
 }
 export function assigned(row: Row, table: string, rows: Rows) {
-    if (table === 'lineamientos') return row.assigned || rows.indicadoresPolitica.find((i) => i.parent === row.id)?.areas || 'DGTI';
+    if (table === 'lineamientos') {
+        const areas = rows.indicadoresPolitica.filter(i => i.parent === row.id && i.archived === 'Activo').flatMap(i => i.areas.split(',').filter(Boolean));
+        return row.assigned || [...new Set(areas)].join(',') || 'DGTI';
+    }
     if (table === 'metas') return row.assigned || rows.indicadoresPlan.find((i) => i.parent === row.id)?.areas || 'DGTI';
     if (table === 'pilares' || table === 'instrumentos') return row.assigned || 'DGTI';
     return row.areas || 'DGTI';

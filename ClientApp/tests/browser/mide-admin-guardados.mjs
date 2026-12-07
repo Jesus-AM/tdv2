@@ -94,10 +94,12 @@ export async function verifyAdministration(page, origin) {
     await expect(linked).toBeFocused();
     await open(3);
     await page.getByRole('button', { name: 'Nuevo indicador de la Política' }).click();
-    await expect(dialog.getByRole('combobox', { name: 'Lineamiento que medirá' })).toHaveValue('GP');
+    await dialog.getByRole('combobox', { name: 'Lineamiento que medirá' }).selectOption('GP');
+    await dialog.getByLabel('Nombre del indicador').fill('Gestión de la Política');
     await save(dialog.getByRole('button', { name: 'Dar de alta' }));
     await page.getByRole('button', { name: 'Nuevo indicador de la Política' }).click();
-    await expect(dialog.getByText('Todos los lineamientos tienen indicador activo.')).toBeVisible();
+    await dialog.getByRole('combobox', { name: 'Lineamiento que medirá' }).selectOption('GP');
+    await expect(dialog.getByRole('button',{name:'Dar de alta'})).toBeDisabled();
     await page.keyboard.press('Escape');
     for (const [index, label] of [
         [4, 'Indicador al que aporta'],

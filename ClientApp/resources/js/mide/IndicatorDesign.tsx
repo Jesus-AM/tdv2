@@ -5,11 +5,7 @@ import { Tag } from './AdminFields';
 import SaveButton from './SaveButton';
 
 const criteria = [
-    [
-        'per',
-        'Pertinencia',
-        '¿El indicador y sus acciones responden a las necesidades de la UACJ y a lo que establece el Anexo 3?',
-    ],
+    ['per', 'Pertinencia', '¿El indicador y sus acciones responden a las necesidades de la UACJ y a lo que establece el Anexo 3?'],
     ['coh', 'Coherencia', '¿Es compatible con el PIDE, el POA y el informe DGESUI, y no duplica otra medición?'],
     ['efc', 'Eficacia', '¿Se alcanzó la meta del año? ¿Las acciones produjeron lo previsto?'],
     ['efi', 'Eficiencia', '¿El tiempo y los recursos empleados fueron razonables para lo logrado?'],
@@ -147,7 +143,10 @@ export function smartChecks(
               [
                   'A · Alcanzable',
                   'Pesos de sus acciones suman 100 %; parte de 0 % al inicio del Plan',
-                  actions.length > 0 && Math.abs(actions.reduce((n, a) => n + Number(a.weight), 0) - 100) < 0.5,
+                  actions.length > 0 &&
+                      (policy
+                          ? actions.reduce((n, a) => n + Math.round(Number(a.weight) * 10), 0) === 1000
+                          : Math.abs(actions.reduce((n, a) => n + Number(a.weight), 0) - 100) < 0.5),
               ],
               [
                   'R · Relevante',
@@ -160,11 +159,7 @@ export function smartChecks(
         : [
               ['E · Específico', 'Nombre que dice qué se mide, con unidad de medida', words >= 3 && !!row.unit],
               ['M · Medible', 'Fórmula de cálculo y unidad', row.formula.trim().length > 8 && !!row.unit],
-              [
-                  'A · Alcanzable',
-                  'Línea base registrada para calibrar la meta',
-                  !!row.baseline || row.unit.startsWith('Entregable'),
-              ],
+              ['A · Alcanzable', 'Línea base registrada para calibrar la meta', !!row.baseline || row.unit.startsWith('Entregable')],
               ['R · Relevante', 'Vínculo con un lineamiento de la Política y con su indicador', !!row.lines && related],
               ['T · Temporal', 'Meta por año y periodicidad de medición', due && !!row.frequency],
               ['V · Verificable', 'Medio de verificación y responsable', !!row.evidence && !!row.owner],

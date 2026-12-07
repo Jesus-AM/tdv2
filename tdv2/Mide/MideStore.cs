@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Tdv2.Domain;
 using Tdv2.Infrastructure;
@@ -8,11 +9,11 @@ using Tdv2.Security;
 namespace Tdv2.Mide;
 
 public sealed record MideReview(string State, Dictionary<string, string> Actions, Dictionary<string, decimal>? Weights, Dictionary<string, string>? Fields = null, List<Dictionary<string,string>>? NewActions = null);
-public sealed record MideBackup(string Format, MideRows Rows);
+public sealed record MideBackup(string Format, MideRows Rows, Dictionary<string,MideReportEdit>? Reports = null);
 public sealed record MideChange(long Version, string Operation, string? Table, string? Id,
-    Dictionary<string, string>? Row, MideReview? Review, MideBackup? Backup, string? Area, List<Dictionary<string,string>>? Updated = null, string[]? Removed = null, List<Dictionary<string,string>>? Axes = null, JsonElement? Document = null, Dictionary<string,string>? NewGoal = null, Dictionary<string,string>? NewIndicator = null);
+    Dictionary<string, string>? Row, MideReview? Review, MideBackup? Backup, string? Area, List<Dictionary<string,string>>? Updated = null, string[]? Removed = null, List<Dictionary<string,string>>? Axes = null, JsonElement? Document = null, Dictionary<string,string>? NewGoal = null, Dictionary<string,string>? NewIndicator = null, MideReportEdit? Report = null);
 public sealed record MideHistory(long Version, DateTimeOffset At, long ActorId, string Actor, string Detail);
-public sealed record MideView(long Version, MideRows Rows, MideHistory[] Events, Dictionary<string,string[]> Modified);
+public sealed record MideView(long Version, MideRows Rows, MideHistory[] Events, Dictionary<string,string[]> Modified, JsonObject Reporting);
 
 public sealed class MideStore(MideDbContext db, MideCatalog catalog, DatabaseConnections connections, AccessState session)
 {
@@ -23,7 +24,7 @@ public sealed class MideStore(MideDbContext db, MideCatalog catalog, DatabaseCon
             .OrderByDescending(e => e.Version).Take(100)
             .Select(e => new MideHistory(e.Version, e.At, e.ActorId, e.Actor, e.Detail)).ToArrayAsync(ct);
         var rows = catalog.Load(edition.Catalog);
-        return new(edition.Version, rows, events, catalog.Modified(rows));
+        return new(edition.Version, rows, events, catalog.Modified(rows), MideReports.Read(edition.Reporting));
     }
     private async Task<MideRows> ReadCatalog(CancellationToken ct)
     {
@@ -31,6 +32,21 @@ public sealed class MideStore(MideDbContext db, MideCatalog catalog, DatabaseCon
         return catalog.Load(json);
     }
     public async Task<List<Dictionary<string,string>>> Glossary(CancellationToken ct) => (await ReadCatalog(ct))["glosario"];
+
+    public async Task<object> Map(CancellationToken ct)
+    {
+        var edition = await db.Editions.AsNoTracking().SingleAsync(ct);
+        var rows = catalog.Load(edition.Catalog);
+        string[] tables = ["indicadoresPolitica", "accionesPolitica", "metas", "indicadoresPlan", "accionesPlan",
+            "lineamientos", "pilares", "lineas", "fases", "unidades"];
+        string[] fields = ["id", "name", "parent", "pillar", "phase", "lines", "shared", "weight", "areas", "state",
+            "archived", "assigned", "focus", "decision", "y2026", "y2027", "y2028", "y2029", "y2030", "yF4"];
+        return new {
+            rows = tables.ToDictionary(t => t, t => rows[t].Where(r => r.GetValueOrDefault("archived") != "Archivado")
+                .Select(r => r.Where(f => fields.Contains(f.Key)).ToDictionary())),
+            reporting = MideReports.Read(edition.Reporting)
+        };
+    }
 
     public async Task<object> Guide(bool includeTerms, CancellationToken ct)
     {
@@ -56,11 +72,43 @@ public sealed class MideStore(MideDbContext db, MideCatalog catalog, DatabaseCon
         var edition = await db.Editions.FromSqlRaw("SELECT * FROM mide_edicion WHERE \"Id\" = 1 FOR UPDATE").SingleAsync(ct);
         if (edition.Version != input.Version) throw new DomainProblem(409, "Otra persona guardó cambios. Recarga para revisar la versión vigente.");
         var rows = catalog.Load(edition.Catalog);
+        var policyActionTotals = PolicyActionTotals(rows);
         string detail;
         if (input.Operation == "restore" && input.Backup is { Format: "mide-2026-v1", Rows: not null })
         {
             rows = input.Backup.Rows;
+            if (input.Backup.Reports is { } snapshot)
+            {
+                var reporting = MideReports.Read(edition.Reporting);
+                if (!MideReports.Snapshot(reporting).Keys.ToHashSet().SetEquals(snapshot.Keys))
+                    throw MideCatalog.Invalid("El respaldo debe conservar los registros de rendición.");
+                catalog.CompleteLegacyFields(rows);
+                catalog.Validate(rows);
+                foreach (var (key, edit) in snapshot) MideReports.Apply(reporting, key, edit, rows);
+                edition.Reporting = reporting.ToJsonString();
+            }
             detail = "Restauración del respaldo de catálogos";
+        }
+        else if (input.Operation == "report" && input.Table is "activities" or "poa" or "pide" && input.Id is not null && input.Report is not null)
+        {
+            var reporting = MideReports.Read(edition.Reporting);
+            var before = reporting.ToJsonString();
+            MideReports.Apply(reporting, input.Table + "/" + input.Id, input.Report, rows);
+            edition.Reporting = reporting.ToJsonString();
+            if (edition.Reporting == before) throw MideCatalog.Invalid("No hay cambios para guardar.");
+            detail = $"Edición · Rendición de cuentas · {input.Id} · Nombre y acciones vinculadas";
+        }
+        else if (input.Operation == "create" && input.Table == "indicadoresPolitica" && input.Row is { } policyIndicator)
+        {
+            if (!rows["lineamientos"].Any(line => line["id"] == policyIndicator.GetValueOrDefault("parent"))
+                || string.IsNullOrWhiteSpace(policyIndicator.GetValueOrDefault("name")))
+                throw MideCatalog.Invalid("Selecciona un lineamiento y escribe el nombre del indicador.");
+            var prefix = "IP" + policyIndicator["parent"];
+            var reserved = rows["indicadoresPolitica"].Concat(rows["indicadoresPlan"]).Select(r => r["id"]).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var id = prefix;
+            for (int suffix = 2; reserved.Contains(id); suffix++) id = $"{prefix}-{suffix}";
+            policyIndicator["id"] = id;
+            detail = Add(rows[input.Table], policyIndicator, catalog.Schema[input.Table].Title);
         }
         else if (input.Operation is "settings" or "resetSettings")
             detail = MideSettings.Apply(rows, catalog, input.Table, input.Document, input.Operation == "resetSettings");
@@ -141,6 +189,9 @@ public sealed class MideStore(MideDbContext db, MideCatalog catalog, DatabaseCon
                 throw MideCatalog.Invalid("El catálogo o la clave no son válidos.");
             var list = rows[input.Table];
             var old = list.Find(r => r["id"] == input.Id);
+            if (input.Operation == "delete" && input.Table is "accionesPolitica" or "accionesPlan"
+                && MideReports.Snapshot(MideReports.Read(edition.Reporting)).Values.Any(r => r.Links.Contains(input.Id)))
+                throw MideCatalog.Invalid("Desvincula la acción de sus reportes antes de eliminarla.");
             detail = input.Operation switch
             {
                 "evaluation" when old is not null && input.Table is "indicadoresPlan" or "indicadoresPolitica"
@@ -152,7 +203,7 @@ public sealed class MideStore(MideDbContext db, MideCatalog catalog, DatabaseCon
                 "save" when input.Row is not null && old is not null => Replace(old, input.Row, table, input.Id),
                 "create" when input.Row is not null && table.Create && old is null && input.Row.GetValueOrDefault("id") == input.Id
                     => Add(list, input.Row, table.Title),
-                "delete" when old is not null && table.Remove && list.Remove(old) => $"Baja · {table.Title} · {input.Id}",
+                "delete" when input.Table != "indicadoresPolitica" && old is not null && table.Remove && list.Remove(old) => $"Baja · {table.Title} · {input.Id}",
                 "reset" when old is not null && catalog.Original(input.Table, input.Id) is { } original
                     => Reset(old, original, table, input.Table),
                 _ => throw MideCatalog.Invalid("Esa operación no está disponible para el registro.")
@@ -160,6 +211,10 @@ public sealed class MideStore(MideDbContext db, MideCatalog catalog, DatabaseCon
         }
         catalog.CompleteLegacyFields(rows);
         catalog.Validate(rows);
+        if (input.Table is "accionesPolitica" or "indicadoresPolitica")
+            foreach (var (id, total) in PolicyActionTotals(rows))
+                if (total != 100m && (!policyActionTotals.TryGetValue(id, out var prior) || total != prior))
+                    throw MideCatalog.Invalid($"Los pesos de {id} deben sumar exactamente 100 %. Ajústalos juntos en Pesos y acciones.");
         if (input.Operation == "settings" && input.Table == "politica"
             || input.Table == "marcos" && (input.Operation == "save" && input.Id == "politica"
                 || input.Operation == "catalog" && input.Updated?.Any(r => r.GetValueOrDefault("id") == "politica") == true))
@@ -174,6 +229,11 @@ public sealed class MideStore(MideDbContext db, MideCatalog catalog, DatabaseCon
         await tx.CommitAsync(ct);
         return await Read(ct);
     }
+    private static Dictionary<string,decimal> PolicyActionTotals(MideRows rows) =>
+        rows["accionesPolitica"].Where(a => a["archived"] == "Activo" && a["state"] != "En validación")
+            .GroupBy(a => a["parent"]).ToDictionary(g => g.Key, g => g.Sum(a => decimal.Parse(
+                string.IsNullOrEmpty(a["weight"]) ? "0" : a["weight"], CultureInfo.InvariantCulture)));
+
     private static string Add(List<Dictionary<string,string>> list, Dictionary<string,string> row, string title)
     {
         if (row.GetValueOrDefault("id") is not { Length: > 0 }) throw MideCatalog.Invalid("Escribe la clave del registro.");
@@ -184,6 +244,7 @@ public sealed class MideStore(MideDbContext db, MideCatalog catalog, DatabaseCon
     {
         if (row.GetValueOrDefault("id") != id) throw MideCatalog.Invalid("La clave del registro es permanente.");
         if (old.TryGetValue("evaluation", out var evaluation)) row["evaluation"] = evaluation;
+        if (old.TryGetValue("decision", out var decision)) row.TryAdd("decision", decision);
         if (old.TryGetValue("assigned", out var assigned)) row.TryAdd("assigned", assigned);
         var fields = table.Fields.Where(f => old.GetValueOrDefault(f.Key) != row.GetValueOrDefault(f.Key)).Select(f => f.Label).ToArray();
         old.Clear();
@@ -251,7 +312,7 @@ public sealed class MideStore(MideDbContext db, MideCatalog catalog, DatabaseCon
         {
             var active = actions.Values.Where(r => r["state"] != "En validación").Select(r => r["id"]).ToHashSet();
             if (!active.SetEquals(weights.Keys) || weights.Values.Any(v => v < 0 || v > 100)
-                || active.Count > 0 && Math.Abs(weights.Values.Sum() - 100) > 0.5m)
+                || (table == "indicadoresPolitica" ? weights.Values.Sum() != 100m : active.Count > 0 && Math.Abs(weights.Values.Sum() - 100) > 0.5m))
                 throw MideCatalog.Invalid("Los pesos de las acciones disponibles deben sumar 100 %.");
             foreach (var (id, value) in weights)
             {

@@ -11,6 +11,7 @@ public sealed class MideEdition
     public int Id { get; set; }
     public long Version { get; set; }
     public string? Catalog { get; set; }
+    public string? Reporting { get; set; }
 }
 public sealed class MideEvent
 {
@@ -32,6 +33,7 @@ public sealed class MideDbContext(DbContextOptions<MideDbContext> options) : DbC
         var edition = model.Entity<MideEdition>();
         edition.ToTable("mide_edicion");
         edition.Property(x => x.Catalog).HasColumnType("jsonb");
+        edition.Property(x => x.Reporting).HasColumnType("jsonb");
         edition.Property(x => x.Version).IsConcurrencyToken();
         edition.HasData(new MideEdition { Id = 1 });
         var events = model.Entity<MideEvent>();

@@ -2,6 +2,10 @@
 
 El listado, la edición por bloques y los envíos comparten la correspondencia de UR entre ejercicios. El detalle de archivos, la migración del catálogo histórico y el diagnóstico de la rama 23000 están en la [guía de continuidad de los formatos](FORMATOS_UR.md).
 
+# 2026-12-07 · Mapa de trazabilidad de MIDE
+
+La clave Nexo `mapa` abre Política y Plan y Rendición de cuentas. La migración `MapReporting` incorpora sus reportes de referencia a PostgreSQL. Administración admite varios indicadores por lineamiento y confirma en conjunto las acciones y pesos del indicador. [Operación y migración](MIDE.md).
+
 # 2026-12-02 · MIDE
 
 MIDE se registra como tercer sitio en «Mi espacio». La cuenta de `ConnectionStrings:MideNexo` debe publicar la aplicación `mide` activa, nivel 2 y con el ID de `Mide:Nexo:ApplicationId`. El sitio utiliza `ConnectionStrings:Mide` para catálogos y bitácora. El lateral respeta las doce claves, las rutas, el orden y la visibilidad publicados en Nexo. Administración, Guía de uso y Glosario tienen rutas operativas. La entrada da prioridad a Administración y después sigue el orden de Nexo. El Supervisor con Administración consulta las catorce pestañas. El Administrador con esa asignación puede editar los términos en Otros catálogos. El módulo Glosario y el diálogo de la guía consultan el mismo catálogo, con permiso independiente de lectura. [Comparación de los tres módulos en escritorio y móvil](evidencia-mide-apoyo/README.md).

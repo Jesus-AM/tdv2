@@ -19,7 +19,7 @@ const notes: Record<string, string> = {
     lineamientos:
         'Edita la temática, la acción y el texto de cada lineamiento, o da de alta uno nuevo. La referencia y el pilar de los lineamientos originales no cambian, porque de ellos dependen los indicadores.',
     indicadoresPolitica:
-        'Cada lineamiento de la Política se mide con un indicador; el indicador avanza con sus acciones, según el peso de cada una. Aquí se da de alta un indicador para un lineamiento que no lo tiene, se modifica (nombre, metas por año, estatus, pesos y acciones) o se da de baja. Las acciones se administran en la pestaña Acciones.',
+        'Cada lineamiento de la Política puede tener varios indicadores. Cada indicador avanza con sus propias acciones, según el peso de cada una. Las acciones se administran en la pestaña Acciones.',
     indicadoresPlan:
         'Cada meta del Plan tiene un indicador, cuyo cumplimiento es la suma ponderada del avance de sus acciones. Cada indicador tiene una dimensión del modelo y los objetivos específicos que atiende. Para ajustar los pesos de sus acciones usa «Pesos».',
     instrumentos:
@@ -39,15 +39,17 @@ type Props = {
     clear: () => void;
     modified: Record<string, string[]>;
     initialQuery?: string;
+    initialId?: string;
 };
 export default function CatalogEditor(p: Props) {
     const { name, rows, schema, canEdit, busy, modified } = p,
         table = schema[name],
         action = name.startsWith('acciones'),
         policy = name.endsWith('Politica');
+    const initialLine = name === 'lineamientos' && rows[name].find((r) => r.id === p.initialId);
     const [parents, setParents] = useState<NewParents>({});
     const [query, setQuery] = useState(p.initialQuery || ''),
-        [draft, setDraft] = useState<Row | null>(p.record ? { ...p.record } : null),
+        [draft, setDraft] = useState<Row | null>(p.record ? { ...p.record } : initialLine ? { ...initialLine } : null),
         [creating, setCreating] = useState(false),
         [design, setDesign] = useState(!!p.designMode);
     const [weights, setWeights] = useState<{ table: string; row: Row } | null>(null),
@@ -58,7 +60,9 @@ export default function CatalogEditor(p: Props) {
         opener.current = null;
         if (el?.isConnected) requestAnimationFrame(() => el.focus({ preventScroll: true }));
     }
-    const [selection, setSelection] = useState<{ table: string; id: string } | null>(null);
+    const [selection, setSelection] = useState<{ table: string; id: string } | null>(
+        !p.record && !initialLine && p.initialId ? { table: name, id: p.initialId } : null,
+    );
     const currentRow = selection && rows[selection.table].find((r) => r.id === selection.id);
     const detail = selection && currentRow && { table: selection.table, row: currentRow };
     const list = rows[name].filter(
@@ -75,7 +79,7 @@ export default function CatalogEditor(p: Props) {
     const canSave =
         !!draft &&
         (creating || !!parents.indicator || changedRow(draft, confirmed ?? undefined, table)) &&
-        (creating && name === 'indicadoresPolitica' ? !!draft.parent : validRow(draft, table)) &&
+        (creating && name === 'indicadoresPolitica' ? !!draft.parent && !!draft.name.trim() : validRow(draft, table)) &&
         (!parents.indicator || validRow(parents.indicator, schema.indicadoresPlan)) &&
         (!parents.goal || validRow(parents.goal, schema.metas));
     function close() {
@@ -98,10 +102,9 @@ export default function CatalogEditor(p: Props) {
             return prefix + i;
         }
         if (name === 'indicadoresPolitica') {
-            next.parent =
-                rows.lineamientos.find((l) => !rows[name].some((r) => r.parent === l.id && r.archived === 'Activo'))?.id || '';
+            next.parent = rows.lineamientos[0]?.id || '';
             Object.assign(next, {
-                id: next.parent ? 'IP' + next.parent : '',
+                id: '',
                 y2026: '25',
                 y2027: '50',
                 y2028: '75',
@@ -111,9 +114,7 @@ export default function CatalogEditor(p: Props) {
         if (name === 'indicadoresPlan') next.id = nextKey('I');
         if (action)
             Object.assign(next, {
-                id: nextKey(
-                    policy ? 'AP' + (next.parent || 'IP1.1.1').slice(2) + '-' : 'A' + (next.parent || 'I1').slice(1) + '.',
-                ),
+                id: nextKey(policy ? 'AP' + (next.parent || 'IP1.1.1').slice(2) + '-' : 'A' + (next.parent || 'I1').slice(1) + '.'),
                 weight: '0',
                 state: 'Propuesto',
                 archived: 'Activo',
@@ -129,7 +130,6 @@ export default function CatalogEditor(p: Props) {
                 delete r.sourceField;
                 [r.instrument, r.metric] = value ? value.split('|') : ['', ''];
             }
-            if (key === 'parent' && name === 'indicadoresPolitica') r.id = 'IP' + value;
             if (key === 'parent' && creating && action && old.parent !== value)
                 r.id = nextCode(rows[name], policy ? 'AP' + value.slice(2) + '-' : 'A' + value.slice(1) + '.');
             if (key === 'unit') {
@@ -145,23 +145,17 @@ export default function CatalogEditor(p: Props) {
         if (['delete', 'reset'].includes(operation) && !window.confirm('¿Confirmar el cambio en ' + draft.id + '?')) return;
         let saved = draft;
         if (creating && name === 'indicadoresPolitica') {
-            const prior = rows[name].find((i) => i.id === draft.id),
-                line = rows.lineamientos.find((l) => l.id === draft.parent);
-            if (!line) return;
-            saved = prior
-                ? { ...prior, archived: 'Activo', name: draft.name.trim() || prior.name }
-                : {
-                      ...draft,
-                      name: draft.name.trim() || 'Cumplimiento del lineamiento ' + line.id + ': ' + line.action,
-                      state: 'Propuesto',
-                      formula: 'Σ (peso de cada acción × su avance) × 100',
-                      frequency: 'Trimestral',
-                      ocde: 'Diseño digital',
-                      evidence:
-                          'Fichas de avance y evidencias de las acciones del lineamiento registradas en la plataforma de seguimiento.',
-                      assumptions: 'Las áreas responsables del lineamiento participan en el seguimiento.',
-                  };
-            if (prior) operation = 'save';
+            saved = {
+                ...draft,
+                name: draft.name.trim(),
+                state: 'Propuesto',
+                formula: 'Σ (peso de cada acción × su avance) × 100',
+                frequency: 'Trimestral',
+                ocde: 'Diseño digital',
+                evidence:
+                    'Fichas de avance y evidencias de las acciones del lineamiento registradas en la plataforma de seguimiento.',
+                assumptions: 'Las áreas responsables del lineamiento participan en el seguimiento.',
+            };
         }
         if (
             await p.commit({
@@ -360,11 +354,15 @@ export default function CatalogEditor(p: Props) {
                             {p.error && <Alert severity="error">{p.error}</Alert>}
                         </DialogContent>
                         <DialogActions>
-                            {canEdit && !creating && table.remove && !table.originalIds.includes(draft.id) && (
-                                <button type="button" onClick={() => void persist('delete')}>
-                                    Eliminar
-                                </button>
-                            )}
+                            {canEdit &&
+                                !creating &&
+                                name !== 'indicadoresPolitica' &&
+                                table.remove &&
+                                !table.originalIds.includes(draft.id) && (
+                                    <button type="button" onClick={() => void persist('delete')}>
+                                        Eliminar
+                                    </button>
+                                )}
                             {canEdit && !creating && modified[name].includes(draft.id) && (
                                 <button type="button" onClick={() => void persist('reset')}>
                                     Restablecer original

@@ -27,6 +27,7 @@ public sealed class MideController(MideAccess access, IAntiforgery csrf) : Contr
         object content = module switch
         {
             "administracion" => new { schema = HttpContext.RequestServices.GetRequiredService<MideCatalog>().Schema, view = await store.Read(ct) },
+            "mapa" => await store.Map(ct),
             "guia" => await store.Guide(scope.Navigation.Any(m => m.Key == "glosario"), ct),
             "glosario" => await store.Glossary(ct),
             _ => throw new Tdv2.Domain.DomainProblem(403, MideScope.InactiveModule)
@@ -49,7 +50,7 @@ public sealed class MideController(MideAccess access, IAntiforgery csrf) : Contr
     {
         (await access.Resolve(HttpContext)).RequireEditor();
         var view = await HttpContext.RequestServices.GetRequiredService<MideStore>().Read(HttpContext.RequestAborted);
-        return Results.Json(new { format = "mide-2026-v1", rows = view.Rows });
+        return Results.Json(new { format = "mide-2026-v1", rows = view.Rows, reports = MideReports.Snapshot(view.Reporting) });
     }
     [HttpPost("api/administracion")]
     [RequestSizeLimit(6000000)]

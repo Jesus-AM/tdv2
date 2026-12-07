@@ -1,6 +1,14 @@
 # MIDE en Transformación Digital
 
-MIDE se sirve desde `https://transformaciondigital.uacj.mx/mide`. Comparte el inicio Microsoft y las dos horas de sesión de TDV2. «Mi espacio» consulta la publicación de cada sitio. Cuando la persona tiene Administración asignada, `/mide` abre su ruta publicada. En su ausencia abre Guía de uso o Glosario según el orden de Nexo. Quien carece de los tres recibe el estado de acceso con regreso a «Mi espacio». Con acceso exclusivo a MIDE se puede entrar desde el primer inicio de sesión.
+MIDE se sirve desde `https://transformaciondigital.uacj.mx/mide`. Comparte el inicio Microsoft y las dos horas de sesión de TDV2. «Mi espacio» consulta la publicación de cada sitio. Cuando la persona tiene Administración asignada, `/mide` abre su ruta publicada. En su ausencia abre el primero de Mapa de trazabilidad, Guía de uso y Glosario según el orden de Nexo. Quien carece de los cuatro recibe el estado de acceso con regreso a «Mi espacio». Con acceso exclusivo a MIDE se puede entrar desde el primer inicio de sesión.
+
+## Indicadores de Política y mapa de trazabilidad
+
+La clave de un indicador se asigna al confirmar el alta. El primer indicador puede usar `IP1.1.1`; los siguientes usan `IP1.1.1-2`, `IP1.1.1-3` y sucesivos. Las claves archivadas quedan reservadas. Las fichas usan el identificador del indicador y el campo `parent` de cada acción. «Pesos y acciones» prepara las altas en un borrador y confirma sus pesos en una transacción cuando las acciones computables suman exactamente 100 %. Las metas se validan por año. La decisión de revisión de cada indicador o acción se guarda desde su ficha administrativa y alimenta el filtro de decisión del mapa. Las ediciones anteriores se abren con la decisión vacía.
+
+La publicación Nexo de `mapa` controla el acceso de lectura a ambas vistas. «Política y Plan» distingue las acciones propias y las contribuciones por lineamiento. «Rendición de cuentas» cruza los reportes del ejercicio con las acciones, los lineamientos y el PIDE. La ficha enlaza a los registros editables en Administración cuando la persona tiene ese permiso. Las actividades DGESUI, las metas POA y el indicador PIDE del instrumento original se consultan en el mapa. «Modificar en Administración» abre el registro seleccionado. Para cada actividad DGESUI, meta POA e indicador PIDE, el administrador puede actualizar el nombre y las acciones vinculadas dentro de Rendición de cuentas de Administración. El cambio vuelve a aparecer en el mapa, comparte la versión del catálogo y queda en la bitácora. Los respaldos nuevos incluyen esos campos. Al restaurar un respaldo anterior, se conserva la información de reportes ya guardada.
+
+**Migración requerida.** `20261207120000_MapReporting` añade la columna JSONB `Reporting` a `mide_edicion` e inicializa cinco actividades DGESUI, dos metas POA y un indicador PIDE con sus vínculos. Conserva la versión de edición, el catálogo existente y la bitácora. El operador la aplica en la base de trabajo de MIDE con el comando de `MideDbContext` de la sección de migraciones. Se utilizan las conexiones y los permisos de tabla existentes.
 
 ## Navegación entre módulos y guardado en Administración
 
@@ -127,7 +135,7 @@ Las cuatro filas de navegación colocan el grupo a la izquierda en escritorio y 
 | Revisión | Ratificación | Selección por fase o Política, filtro de área, revisión de acciones y metas, cambio de estado individual o en bloque, ajuste de pesos y registro de la operación. La ficha permite editar el nombre, las metas y los pesos. «Agregar acción» confirma el alta en ese momento. «Cancelar» conserva esa alta confirmada y descarta los demás cambios pendientes de la ficha. La ratificación en bloque conserva las acciones en validación. |
 | Política | Pilares | Nombre, descripción, objetivos y áreas responsables; restablecimiento. |
 | Política | Lineamientos | Alta y edición de referencia, temática, acción, texto y pilar. Las referencias originales se pueden restablecer. La baja de una referencia nueva comprueba sus dependencias. |
-| Política | Indicadores | Alta por lineamiento, metas anuales, estado, responsables, diseño y baja lógica o reactivación. La ficha vinculada muestra los seis criterios SMART y permite guardar la evaluación anual OCDE-CAD y sus hallazgos. |
+| Política | Indicadores | Alta de varios indicadores por lineamiento con clave asignada en el servidor, metas anuales, estado, responsables, diseño y baja lógica o reactivación. La ficha vinculada muestra los seis criterios SMART y permite guardar la evaluación anual OCDE-CAD y sus hallazgos. |
 | Política | Acciones | Alta, edición, indicador, lineamientos, área, tipo, eje, medición compartida, unidad, fórmula, línea base, metas, fuente, evidencia, estado y archivo. |
 | Plan de Transformación Digital | Metas | Alta, nombre, fase, orden, archivo y reactivación. Se comprueban las acciones asociadas antes de archivar. |
 | Plan de Transformación Digital | Indicadores | Alta, meta vinculada, dimensión, objetivos, estado, metas anuales, diseño y archivo. |
@@ -145,7 +153,7 @@ En `/mide/guia` se puede leer la organización de la Política y el Plan, el mé
 
 En `/mide/glosario` se puede buscar una sigla o un término, leer su definición y filtrar por grupo. La guía también presenta el catálogo al pie y permite abrirlo en un diálogo cuando la persona tiene asignado Glosario. Cada apertura del diálogo consulta el catálogo vigente y comprueba otra vez el permiso en `GET /mide/api/glosario`. Al cerrar con Escape o con el botón se recuperan el foco, la búsqueda de la guía y la posición de lectura. Una persona con sólo Guía puede recorrer todo el texto. Administración, la ruta pública de consulta y el diálogo utilizan la misma edición de PostgreSQL.
 
-Los nueve módulos pendientes se muestran deshabilitados únicamente si están asignados, en el orden de Nexo. Las rutas directas y los endpoints propios comprueban la disponibilidad en el servidor. La entrada publicada de Matriz sigue siendo `matriz` en `/mide/matriz`, con `mir` como identificador interno del HTML.
+Los ocho módulos pendientes se muestran deshabilitados únicamente si están asignados, en el orden de Nexo. Las rutas directas y los endpoints propios comprueban la disponibilidad en el servidor. La entrada publicada de Matriz sigue siendo `matriz` en `/mide/matriz`, con `mir` como identificador interno del HTML.
 
 Los corresponsables de pilares, lineamientos, metas e instrumentos se guardan junto con la edición del catálogo. Al leer ediciones o respaldos anteriores, el servidor completa sólo el campo de corresponsabilidad que falte usando la asignación del instrumento original. Las áreas y los campos ya guardados se conservan. La evaluación anual por indicador se guarda en la misma edición, con seis valoraciones, nota y fecha del servidor por año. Las ediciones anteriores se abren con la evaluación vacía cuando ésta falta. El cambio utiliza la migración y las tres claves de configuración existentes.
 
@@ -179,9 +187,9 @@ Los cambios de interfaz están en `ClientApp/resources/js/pages/Mide.tsx`, `Clie
 | Parte | Archivos |
 |---|---|
 | Sitio, sesión y publicación | `tdv2/Domain/Access.cs`, `tdv2/Hosting/ServiceRegistration.cs`, `tdv2/Services/MicrosoftLoginService.cs`, `tdv2/Integrations/Nexo/PostgresNexoProfiles.cs`, `tdv2/Web/{PortalSites,ApplicationEntry,PagePaths,AccessBoundary,DomainProblemResponse,RequestBoundaryMiddleware}.cs`, `tdv2/Mide/MideAccess.cs` |
-| Datos y operaciones | `tdv2/Controllers/MideController.cs`, `tdv2/Mide/{MideDbContext,MideStore,MideCatalog}.cs`, `tdv2/Mide/Migrations/`, `tdv2/Contracts/mide-2026.json` |
+| Datos y operaciones | `tdv2/Controllers/MideController.cs`, `tdv2/Mide/{MideDbContext,MideStore,MideCatalog,MideReports}.cs`, `tdv2/Mide/Migrations/`, `tdv2/Contracts/mide-2026.json` |
 | Interfaz | `ClientApp/resources/js/pages/{Mide,AccesoRestringido}.tsx`, `ClientApp/resources/js/mide/`, `ClientApp/resources/css/mide.css` |
-| Pruebas | `tests/TDV2.NativeVerification/{DigitalTests,MideTests}.cs`, `ClientApp/tests/browser/mide-native.mjs` |
+| Pruebas | `tests/TDV2.NativeVerification/{DigitalTests,MideTests}.cs`, `ClientApp/tests/browser/{mide-native,mide-mapa}.mjs` |
 | Documentación | `ESTADO_MIGRACION.md`, `docs/migracion/{INVENTARIO,MIDE}.md` |
 
 Las pruebas locales usan Microsoft simulado, publicaciones PostgreSQL sintéticas y bases desechables en loopback. Se documentan los comandos y los resultados en el [estado de migración](../../ESTADO_MIGRACION.md). Queda para el operador validar en su instalación el ID y la cuenta de publicación, la cadena TLS, los doce módulos y sus asignaciones, el retorno de Entra, la migración explícita, los permisos de la cuenta web y el tránsito por el proxy del servidor.

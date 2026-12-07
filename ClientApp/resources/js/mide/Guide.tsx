@@ -36,8 +36,8 @@ export default function Guide({
                 <ol className="mide-guide-steps">
                     <li>
                         <div>
-                            <b>Política (qué se busca).</b> {pillars} pilares y {guidelines} lineamientos. Cada lineamiento tiene{' '}
-                            <b>un indicador</b> (clave IP + lineamiento) que avanza con sus <b>acciones</b> (claves AP).
+                            <b>Política (qué se busca).</b> {pillars} pilares y {guidelines} lineamientos. Cada lineamiento puede tener{' '}
+                            <b>varios indicadores</b> (clave IP + lineamiento y, si corresponde, un sufijo). Cada uno avanza con sus <b>acciones</b> (claves AP).
                         </div>
                     </li>
                     <li>

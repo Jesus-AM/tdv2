@@ -325,7 +325,7 @@ function Goals(p: CatalogProps) {
                                 ids = rows.indicadoresPlan.filter((m) => m.parent === r.id).map((m) => m.id),
                                 n = rows.accionesPlan.filter((a) => ids.includes(a.parent)).length;
                             return (
-                                <div className="admin-goal" key={r.id}>
+                                <div className="admin-goal" key={r.id} id={'mide-registro-' + r.id} tabIndex={-1}>
                                     <b className="admin-key-tag">{r.id}</b>
                                     <div>
                                         <Field

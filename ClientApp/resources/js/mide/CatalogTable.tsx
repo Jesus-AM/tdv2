@@ -105,7 +105,7 @@ export default function CatalogTable(p: Props) {
             ['Ref.', 'Pilar', 'Lineamiento · Indicador', 'Acciones', 'Responsable', 'Estado', ''],
             items,
             (r) => {
-                const ind = rows.indicadoresPolitica.find((i) => i.parent === r.id && i.archived === 'Activo'),
+                const indicators = rows.indicadoresPolitica.filter((i) => i.parent === r.id && i.archived === 'Activo'),
                     linked = (list: Row[], t: string) =>
                         list.map((a) => (
                             <button key={a.id} className="admin-chip" title={a.name} onClick={() => p.related(t, a)}>
@@ -113,7 +113,7 @@ export default function CatalogTable(p: Props) {
                             </button>
                         )),
                     pa = rows.accionesPolitica.filter(
-                        (a) => a.parent === ind?.id && a.archived === 'Activo' && a.state !== 'En validación',
+                        (a) => indicators.some((i) => i.id === a.parent) && a.archived === 'Activo' && a.state !== 'En validación',
                     ),
                     pl = rows.accionesPlan.filter(
                         (a) => a.lines.split(',').includes(r.id) && a.archived === 'Activo' && a.state !== 'En validación',
@@ -125,11 +125,11 @@ export default function CatalogTable(p: Props) {
                         <td>
                             <b>{r.name}</b>
                             <small>{r.action}</small>
-                            {ind && (
-                                <button className="admin-link" onClick={() => p.related('indicadoresPolitica', ind)}>
+                            {indicators.map((ind) => (
+                                <button key={ind.id} className="admin-link" onClick={() => p.related('indicadoresPolitica', ind)}>
                                     Indicador {rows.indicadoresPolitica.indexOf(ind) + 1} · {ind.id}
                                 </button>
-                            )}
+                            ))}
                         </td>
                         <td>
                             {pa.length ? linked(pa, 'accionesPolitica') : 'Sin acciones'}

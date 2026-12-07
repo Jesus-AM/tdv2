@@ -1,5 +1,7 @@
 import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import type { MouseEvent } from 'react';
+import TraceMap from '@/mide/TraceMap';
+import type { MapData } from '@/mide/traceability';
 import Guide, { type GuideData } from '@/mide/Guide';
 import { Glossary, GlossaryDialog } from '@/mide/Glossary';
 import {
@@ -30,6 +32,7 @@ type MidePage = {
     navigation: Module[];
 } & (
     | { module: 'administracion'; content: { schema: Schema; view: View } }
+    | { module: 'mapa'; content: MapData }
     | { module: 'guia'; content: GuideData }
     | { module: 'glosario'; content: Row[] }
 );
@@ -206,6 +209,7 @@ function ModuleContent({
                             ? 'Cómo está organizada la herramienta y cómo se calcula el avance.'
                             : page.module === 'glosario'
                               ? 'Siglas y términos de la Política y del Plan de Transformación Digital.'
+                              : page.module === 'mapa' ? 'Cómo se conectan metas, indicadores, acciones, lineamientos y la rendición de cuentas.'
                               : page.canEdit
                                 ? 'Aquí se hacen todas las altas, bajas y cambios: indicadores y acciones de la Política; metas, indicadores y acciones del Plan; pesos, responsables, estatus de ratificación y catálogos.'
                                 : 'Consulta de la Política y del Plan de Transformación Digital. Puedes revisar sus indicadores, acciones, pesos, responsables, estatus de ratificación y catálogos.'}
@@ -220,6 +224,7 @@ function ModuleContent({
             {page.module === 'administracion' && (
                 <Administration schema={page.content.schema} initial={page.content.view} canEdit={page.canEdit} />
             )}
+            {page.module === 'mapa' && <TraceMap data={page.content} adminPath={page.canEdit ? page.navigation.find(m => m.key === 'administracion')?.path : undefined} />}
             {page.module === 'guia' && <Guide data={page.content} terms={guideTerms} openGlossary={openGlossary} />}
             {page.module === 'glosario' && (
                 <section className="mide-panel">

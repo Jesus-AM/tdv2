@@ -24,6 +24,7 @@ export default function RecordFields({ planParent, name, row, rows, schema, crea
             value = row[k] || '';
         const locked =
             (k === 'id' && (!creating || name === 'indicadoresPolitica')) ||
+            (k === 'parent' && !creating && name === 'indicadoresPolitica') ||
             (k === 'pillar' && schema[name].originalIds.includes(row.id)) ||
             (k === 'direction' && row.unit?.startsWith('Entregable'));
         const props = {
@@ -35,8 +36,6 @@ export default function RecordFields({ planParent, name, row, rows, schema, crea
         let options: [string, string][] | undefined = field?.ref
             ? rows[field.ref].map((r) => [r.id, r.id + ' · ' + (r.name || r.text || '')])
             : field?.choices?.map((v) => [v, v]);
-        if (k === 'parent' && creating && name === 'indicadoresPolitica')
-            options = options?.filter(([id]) => !rows[name].some((r) => r.parent === id && r.archived === 'Activo'));
         if (k === 'shared' && value && !options?.some(([id]) => id === value)) options?.push([value, value]);
         let control: ReactNode;
         if (!canEdit) control = <span className="admin-value">{value || '—'}</span>;
@@ -112,6 +111,7 @@ export default function RecordFields({ planParent, name, row, rows, schema, crea
             <>
                 {name.startsWith('acciones') && input('level', 'Nivel en la cadena de resultados')}
                 {input('ocde', 'Dimensión OCDE')}
+                {input('decision', 'Decisión de revisión')}
                 {input('evidence', 'Medio de verificación', true, 3)}
                 <small className="full">
                     Evidencia que permite auditar el dato: registro del sistema, reporte del instrumento, acta, encuesta.
@@ -151,20 +151,14 @@ export default function RecordFields({ planParent, name, row, rows, schema, crea
             </>
         );
     if (name === 'indicadoresPolitica' && creating)
-        return !row.parent ? (
-            <p>Todos los lineamientos tienen indicador activo.</p>
-        ) : (
+        return (
             <>
                 {section(
                     <>
                         {input('parent', 'Lineamiento que medirá', true)}
-                        <small className="full">
-                            Solo aparecen lineamientos sin indicador activo. Para un lineamiento nuevo, dalo de alta primero en la
-                            pestaña Lineamientos.
-                        </small>
                         <label className="admin-field full">
-                            Nombre del indicador (opcional)
-                            <textarea rows={2} maxLength={500} value={row.name} onChange={(e) => update('name', e.target.value)} />
+                            Nombre del indicador
+                            <textarea required rows={2} maxLength={500} value={row.name} onChange={(e) => update('name', e.target.value)} />
                         </label>
                     </>,
                 )}
@@ -182,6 +176,7 @@ export default function RecordFields({ planParent, name, row, rows, schema, crea
                         {input('parent', policy ? 'Lineamiento' : 'Meta del Plan', true)}
                         {input('id')}
                         {input('state', 'Estatus de ratificación')}
+                        {input('decision', 'Decisión de revisión')}
                         {!policy && input('dimension', 'Dimensión del modelo')}
                         {input('name', 'Nombre del indicador', true, 3)}
                         {!policy && input('objectives', 'Objetivos específicos del PITD que atiende', true)}
@@ -222,6 +217,7 @@ export default function RecordFields({ planParent, name, row, rows, schema, crea
                         <span>{policy ? 'Política' : 'Plan de Transformación Digital'}</span>
                     </div>
                     {input('state', 'Estatus de ratificación')}
+                        {input('decision', 'Decisión de revisión')}
                     <label className="admin-field">
                         Se obtiene de un instrumento
                         {canEdit ? (

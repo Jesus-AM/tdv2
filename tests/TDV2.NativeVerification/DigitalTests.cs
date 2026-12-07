@@ -671,8 +671,9 @@ internal sealed partial class DigitalTests(NativeDatabase shared)
                             default: http.Response.StatusCode = 400; return;
                         }
                         break;
-                    case "/mide-supervisor" or "/mide-guia" or "/mide-glosario" when suite.mideFixturePublication is { } publication && HttpMethods.IsPost(http.Request.Method):
+                    case "/mide-mapa" or "/mide-supervisor" or "/mide-guia" or "/mide-glosario" when suite.mideFixturePublication is { } publication && HttpMethods.IsPost(http.Request.Method):
                         var (address, id) = action.Value switch {
+                            "/mide-mapa" => ("mapa-mide@uacj.mx","a1000000-0000-4000-8000-000000000044"),
                             "/mide-guia" => ("guia-mide@uacj.mx","a1000000-0000-4000-8000-000000000042"),
                             "/mide-glosario" => ("glosario-mide@uacj.mx","a1000000-0000-4000-8000-000000000043"),
                             _ => ("supervision-mide@uacj.mx","a1000000-0000-4000-8000-000000000041")

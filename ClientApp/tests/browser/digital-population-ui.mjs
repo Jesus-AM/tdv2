@@ -41,11 +41,21 @@ async function verifyUnitDetailScroll(cells) {
     const rows = region.locator('tbody tr');
     const search = page.getByRole('textbox', { name: 'Buscar área por clave o nombre' });
     const header = region.getByRole('columnheader').first();
+    const footer = page.getByRole('contentinfo');
     const scrollTop = () => region.evaluate(el => el.scrollTop);
+    const checkPageEnd = async () => {
+        const gap = await footer.evaluate(el => {
+            window.scrollTo({ top: document.scrollingElement.scrollHeight, behavior: 'instant' });
+            return window.innerHeight - el.getBoundingClientRect().bottom;
+        });
+        assert(Math.abs(gap) <= 1, `Pie UACJ a ${page.viewportSize().width}px con ${await rows.count()} unidades: ${gap}px de diferencia con el final de la página`);
+        return gap;
+    };
     const rowCount = await rows.count();
     assert(rowCount >= 24);
     for (const mobile of [false, true]) {
         await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 1000 });
+        const manyGap = await checkPageEnd();
         await search.evaluate(el => window.scrollBy(0, el.getBoundingClientRect().top - 150));
         const box = await region.boundingBox();
         const searchY = (await search.boundingBox()).y;
@@ -53,46 +63,71 @@ async function verifyUnitDetailScroll(cells) {
         const firstY = (await rows.first().boundingBox()).y;
         const headerY = mobile ? 0 : (await header.boundingBox()).y;
         const x = Math.round(box.x + box.width / 2), y = Math.round(box.y + box.height / 2);
-        if (mobile) {
-            const touch = await context.newCDPSession(page);
-            try {
+        const touch = mobile ? await context.newCDPSession(page) : null;
+        const swipe = async (start, distance) => {
+            await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: start }] });
+            for (let i = 1; i <= 6; i++) {
+                await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: Math.round(start - distance * i / 6) }] });
+            }
+            await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        };
+        let offset;
+        try {
+            if (touch) {
                 await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true });
-                await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-                for (let i = 1; i <= 6; i++) {
-                    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - i * 20 }] });
+                await swipe(y, 120);
+            } else {
+                await page.mouse.move(x, y);
+                await page.mouse.wheel(0, 240);
+            }
+            await expect.poll(scrollTop).toBeGreaterThan(0);
+            offset = await scrollTop();
+            assert((await rows.first().boundingBox()).y < firstY);
+            assert.equal((await search.boundingBox()).y, searchY);
+            await expect(search).toBeInViewport({ ratio: 1 });
+            if (touch) {
+                await region.scrollIntoViewIfNeeded();
+                const visibleTable = await region.boundingBox();
+                const start = visibleTable.y + visibleTable.height - 12;
+                for (let i = 0; i < rowCount * 2; i++) {
+                    if (await region.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop <= 1)) break;
+                    await swipe(start, visibleTable.height - 24);
                 }
-                await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-            } finally {
+            } else {
+                assert(Math.abs((await header.boundingBox()).y - headerY) <= 1);
+                await expect(header).toBeInViewport({ ratio: 1 });
+                await search.press('Tab');
+                await expect(region).toBeFocused();
+                await page.keyboard.press('End');
+            }
+            await expect(last.getByRole('rowheader')).toBeInViewport({ ratio: 0.99 });
+            await expect(last.locator('td').last()).toBeInViewport({ ratio: 0.99 });
+        } finally {
+            if (touch) {
                 await touch.send('Emulation.setTouchEmulationEnabled', { enabled: false });
                 await touch.detach();
             }
-        } else {
-            await page.mouse.move(x, y);
-            await page.mouse.wheel(0, 240);
-        }
-        await expect.poll(scrollTop).toBeGreaterThan(0);
-        const offset = await scrollTop();
-        assert((await rows.first().boundingBox()).y < firstY);
-        assert.equal((await search.boundingBox()).y, searchY);
-        await expect(search).toBeInViewport({ ratio: 1 });
-        if (!mobile) {
-            assert(Math.abs((await header.boundingBox()).y - headerY) <= 1);
-            await expect(header).toBeInViewport({ ratio: 1 });
-            await search.press('Tab');
-            await expect(region).toBeFocused();
-            await page.keyboard.press('End');
-            await expect(last).toBeInViewport({ ratio: 0.99 });
         }
         await search.fill('Detalle sintético');
         await expect(rows).toHaveCount(1);
         await expect(rows.first().locator('td')).toHaveText(cells);
         const short = await region.boundingBox();
         assert(short.height < box.height, `Altura de una unidad ${short.height}px, con ${rowCount} unidades ${box.height}px`);
-        (report.unitScroll ??= []).push({ input: mobile ? 'touch' : 'wheel+End', rowCount, offset, rowsHeight: box.height, singleHeight: short.height });
+        await region.scrollIntoViewIfNeeded();
+        await expect(rows.first().getByRole('rowheader')).toBeInViewport({ ratio: 0.99 });
+        await expect(rows.first().locator('td').last()).toBeInViewport({ ratio: 0.99 });
+        const singleGap = await checkPageEnd();
+        await search.fill('UR sin coincidencia sintética');
+        await expect(rows).toHaveCount(0);
+        await expect(page.getByText('No hay unidades que coincidan con la búsqueda.', { exact: true })).toBeVisible();
+        const emptyGap = await checkPageEnd();
+        (report.unitScroll ??= []).push({ input: mobile ? 'touch' : 'wheel+End', rowCount, offset, rowsHeight: box.height, singleHeight: short.height,
+            footerGap: { many: manyGap, single: singleGap, empty: emptyGap } });
         await search.fill('');
+        await expect(rows).toHaveCount(rowCount);
     }
     await page.setViewportSize({ width: 1440, height: 1000 });
-    console.log('POPULATION UI PASS desplazamiento por rueda, Fin y gesto táctil; búsqueda de una sola UR con 25 %');
+    console.log('POPULATION UI PASS última UR con teclado y gesto táctil, pie UACJ con muchas unidades, una y ninguna');
 }
 const save = async () => { const done = page.waitForResponse(r => r.url().endsWith('/api/encuesta/guardar') && r.request().method() === 'POST'); await page.getByRole('button', { name: 'Guardar avance', exact: true }).click(); assert.equal((await done).status(), 200); await expect(page.locator('.cd-save-status')).toHaveText('Avance guardado'); };
 try {

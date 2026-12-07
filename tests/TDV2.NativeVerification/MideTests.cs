@@ -235,10 +235,14 @@ internal sealed partial class DigitalTests
             var moduleId = 50 + index;
             await Sql(publication,"INSERT INTO fixture_modules VALUES($1,5,$2,$5,$3,null,$4,null)",moduleId,key,"/mide/"+key,10*(index+1)+(index>=4?10:0),names[index]);
             await Sql(publication,"INSERT INTO fixture_module_roles VALUES(17,$1)",moduleId);
-            await Status(client.GetAsync("/mide/"+key), key=="guia" ? 200 : 403);
+            await Status(client.GetAsync("/mide/"+key), key is "guia" or "mapa" ? 200 : 403);
         }
+        await Sql(publication, "UPDATE fixture_modules SET ruta='/mide/consulta/trazabilidad' WHERE clave='mapa'");
+        await Status(client.GetAsync("/mide/consulta/trazabilidad"), 200);
+        await Status(client.GetAsync("/mide/mapa"), 403);
+        await Sql(publication, "UPDATE fixture_modules SET ruta='/mide/mapa' WHERE clave='mapa'");
         var menu = (await Page())["navigation"]!.AsArray();
-        Check(menu.Count == 12 && menu.Count(m => (bool)m!["enabled"]!) == 3);
+        Check(menu.Count == 12 && menu.Count(m => (bool)m!["enabled"]!) == 4);
         foreach (var module in menu.Where(m=>!(bool)m!["enabled"]!))
         {
             await Status(client.GetAsync((string)module!["path"]!),403);
@@ -246,10 +250,10 @@ internal sealed partial class DigitalTests
             Check((string)inactive["message"]! == MideScope.InactiveModule);
         }
         await Sql(publication,"DELETE FROM fixture_module_roles WHERE modulo_id=9");
-        Check((await client.GetAsync("/mide")).Headers.Location?.OriginalString == "/mide/guia");
-        await Sql(publication,"UPDATE fixture_modules SET orden=109 WHERE clave='guia'; UPDATE fixture_modules SET orden=105 WHERE clave='glosario'");
+        Check((await client.GetAsync("/mide")).Headers.Location?.OriginalString == "/mide/mapa");
+        await Sql(publication,"UPDATE fixture_modules SET orden=115 WHERE clave='mapa'; UPDATE fixture_modules SET orden=109 WHERE clave='guia'; UPDATE fixture_modules SET orden=105 WHERE clave='glosario'");
         Check((await client.GetAsync("/mide")).Headers.Location?.OriginalString == "/mide/glosario");
-        await Sql(publication,"UPDATE fixture_modules SET orden=100 WHERE clave='guia'; UPDATE fixture_modules SET orden=110 WHERE clave='glosario'; INSERT INTO fixture_module_roles VALUES(17,9)");
+        await Sql(publication,"UPDATE fixture_modules SET orden=40 WHERE clave='mapa'; UPDATE fixture_modules SET orden=100 WHERE clave='guia'; UPDATE fixture_modules SET orden=110 WHERE clave='glosario'; INSERT INTO fixture_module_roles VALUES(17,9)");
         await Sql(publication,"DELETE FROM fixture_roles WHERE rol_id=18");
         await Sql(publication,"DELETE FROM fixture_module_roles WHERE rol_id=17 AND modulo_id=5");
         await Status(client.GetAsync("/mide/api/glosario"),403);
@@ -260,13 +264,16 @@ internal sealed partial class DigitalTests
         await Sql(publication,"INSERT INTO fixture_module_roles VALUES(17,5)");
         await Sql(publication,"""
             INSERT INTO fixture_users VALUES
+                (34,44,'mapa-mide@uacj.mx','Consulta del mapa','individual',null,null,'sin_ur'),
                 (31,41,'supervision-mide@uacj.mx','Supervisión sintética','individual',null,null,'sin_ur'),
                 (32,42,'guia-mide@uacj.mx','Lectura de guía','individual',null,null,'sin_ur'),
                 (33,43,'glosario-mide@uacj.mx','Lectura de glosario','individual',null,null,'sin_ur');
             INSERT INTO fixture_roles VALUES
+                (34,'mapa-mide@uacj.mx',19,'supervisor','Supervisor'),
                 (31,'supervision-mide@uacj.mx',18,'supervisor','Supervisor'),
                 (32,'guia-mide@uacj.mx',18,'supervisor','Supervisor'),
                 (33,'glosario-mide@uacj.mx',17,'administrador','Administrador');
+            INSERT INTO fixture_module_roles SELECT 19,id FROM fixture_modules WHERE clave='mapa';
             INSERT INTO fixture_module_roles SELECT 18,id FROM fixture_modules;
             """);
         mideFixturePublication = publication;

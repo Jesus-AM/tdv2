@@ -263,7 +263,7 @@ export function AccountabilityPanel(p: CatalogProps) {
                                     {lines.list
                                         .filter((l) => l.axis === a.id)
                                         .map((l) => (
-                                            <tr key={l.id}>
+                                            <tr key={l.id} id={'mide-registro-' + l.id} tabIndex={-1}>
                                                 <td>{l.id}</td>
                                                 <td>
                                                     <Field

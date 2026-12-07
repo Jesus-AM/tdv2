@@ -1,3 +1,4 @@
+import type { MapData } from './traceability';
 export type Row = Record<string, string>;
 export type Rows = Record<string, Row[]>;
 export type Field = {
@@ -22,6 +23,7 @@ export type Table = {
 };
 export type Schema = Record<string, Table>;
 export type View = {
+    reporting: MapData['reporting'];
     version: number;
     modified: Record<string, string[]>;
     rows: Rows;
@@ -35,6 +37,7 @@ export type Change = {
     row?: Row;
     backup?: unknown;
     updated?: Row[];
+    report?: {name: string; links: string[]};
     axes?: Row[];
     document?: unknown;
     newGoal?: Row;

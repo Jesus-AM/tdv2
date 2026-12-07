@@ -50,7 +50,8 @@ export default function Indicator({
     close: () => void;
 }) {
     const [draft, setDraft] = useState({ ...indicator });
-    const actions = existing;
+    const [pending, setPending] = useState<Row[]>([]);
+    const actions = [...existing, ...pending];
     const [newName, setNewName] = useState(''),
         [newUnit, setNewUnit] = useState('%'),
         [newWeight, setNewWeight] = useState('0'),
@@ -59,7 +60,9 @@ export default function Indicator({
     const [weightEdits, setWeights] = useState<Record<string, string>>({});
     const weights = Object.fromEntries(actions.map((a) => [a.id, weightEdits[a.id] ?? a.weight]));
     const active = actions.filter((a) => status[a.id] !== 'En validación');
-    const sum = active.reduce((n, a) => n + Number(weights[a.id]), 0);
+    const tenths = (id: string) => Math.round(Number(weights[id]) * 10);
+    const sum = active.reduce((n, a) => n + tenths(a.id), 0) / 10;
+    const available = (id: string) => Math.max(0, (1000 - Math.round(sum * 10) + tenths(id)) / 10);
     const weightChanged = active.some((a) => Number(weights[a.id]) !== Number(a.weight));
     const policy = table === 'indicadoresPolitica',
         phase = rows.metas.find((m) => m.id === indicator.parent)?.phase;
@@ -81,16 +84,17 @@ export default function Indicator({
     const fields = Object.fromEntries(
         editable.filter((f) => !sameField(f, draft[f.key], indicator[f.key])).map((f) => [f.key, draft[f.key]]),
     );
-    const dirty = weightChanged || draft.state !== indicator.state || Object.keys(fields).length > 0;
+    const dirty = pending.length > 0 || weightChanged || draft.state !== indicator.state || Object.keys(fields).length > 0;
     const actionTable = policy ? 'accionesPolitica' : 'accionesPlan';
     const weightField = schema[actionTable].fields.find((f) => f.key === 'weight')!;
+    const nameField = schema[actionTable].fields.find((f) => f.key === 'name')!;
     const valid =
         editable.every((f) => validField(f, draft[f.key])) &&
         active.every((a) => validField(weightField, weights[a.id])) &&
-        (!weightChanged || Math.abs(sum - 100) <= 0.5);
+        (policy ? sum === 100 && !newName.trim() : !weightChanged || Math.abs(sum - 100) <= 0.5);
     async function addAction() {
         const prefix = policy ? 'AP' + indicator.parent + '-' : 'A' + indicator.id.replace(/^I/, '') + '.';
-        const used = new Set([...rows.accionesPlan, ...rows.accionesPolitica].map((a) => a.id));
+        const used = new Set([...rows.accionesPlan, ...rows.accionesPolitica, ...pending].map((a) => a.id));
         let n = 1;
         while (used.has(prefix + n)) n++;
         const id = prefix + n,
@@ -114,7 +118,8 @@ export default function Indicator({
             origin: 'Agregada en la herramienta',
             ['y' + allYears[allYears.length - 1]]: newUnit === '%' ? '100' : '1',
         });
-        if (!(await commit({ operation: 'create', table: actionTable, id, row }))) return;
+        if (policy) setPending([...pending, row]);
+        else if (!(await commit({ operation: 'create', table: actionTable, id, row }))) return;
         setNewName('');
         setNewWeight('0');
         setNewOwner('');
@@ -130,7 +135,8 @@ export default function Indicator({
                     state: draft.state,
                     actions: status,
                     fields,
-                    ...(weightChanged
+                    ...(pending.length ? { newActions: pending } : {}),
+                    ...(policy || weightChanged
                         ? {
                               weights: Object.fromEntries(active.map((a) => [a.id, Number(weights[a.id])])),
                           }
@@ -163,11 +169,7 @@ export default function Indicator({
                     <label>
                         Nombre del indicador
                         {canEdit ? (
-                            <textarea
-                                rows={2}
-                                value={draft.name}
-                                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                            />
+                            <textarea rows={2} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
                         ) : (
                             <span>{draft.name}</span>
                         )}
@@ -224,6 +226,20 @@ export default function Indicator({
                                     <td>{a.id}</td>
                                     <td>
                                         {a.name}
+                                        {pending.includes(a) && (
+                                            <button
+                                                onClick={() => {
+                                                    setPending(pending.filter((row) => row.id !== a.id));
+                                                    setWeights((previous) => {
+                                                        const next = { ...previous };
+                                                        delete next[a.id];
+                                                        return next;
+                                                    });
+                                                }}
+                                            >
+                                                Quitar
+                                            </button>
+                                        )}
                                         {status[a.id] === 'En validación' && <small>En validación</small>}
                                     </td>
                                     <td className="admin-num">
@@ -234,7 +250,7 @@ export default function Indicator({
                                                 aria-label={'Peso de ' + a.id}
                                                 type="number"
                                                 min="0"
-                                                max="100"
+                                                max={policy ? available(a.id) : 100}
                                                 step="0.1"
                                                 value={weights[a.id]}
                                                 onChange={(e) => setWeights({ ...weightEdits, [a.id]: e.target.value })}
@@ -243,6 +259,9 @@ export default function Indicator({
                                             weights[a.id] + ' %'
                                         )}{' '}
                                         {canEdit && status[a.id] !== 'En validación' && '%'}
+                                        {policy && Number(weights[a.id]) > available(a.id) && (
+                                            <small role="alert">Máximo disponible: {available(a.id)} %</small>
+                                        )}
                                     </td>
                                 </tr>
                             ))}
@@ -260,7 +279,7 @@ export default function Indicator({
                                                     ...Object.fromEntries(
                                                         active.map((a, i) => [
                                                             a.id,
-                                                            String((i === active.length - 1 ? 1000 - each * i : each) / 10),
+                                                            String((each + (i < 1000 % active.length ? 1 : 0)) / 10),
                                                         ]),
                                                     ),
                                                 });
@@ -270,7 +289,10 @@ export default function Indicator({
                                         </button>
                                     )}
                                 </th>
-                                <td>{Number(sum.toFixed(1))} %</td>
+                                <td aria-live="polite">
+                                    {sum} %
+                                    {policy && sum < 100 && <small>Falta asignar {(1000 - Math.round(sum * 10)) / 10} %</small>}
+                                </td>
                             </tr>
                         </tfoot>
                     </table>
@@ -284,7 +306,7 @@ export default function Indicator({
                                 <input
                                     placeholder="Qué se va a hacer"
                                     value={newName}
-                                    maxLength={300}
+                                    maxLength={nameField.maxLength}
                                     onChange={(e) => setNewName(e.target.value)}
                                 />
                             </label>
@@ -316,7 +338,18 @@ export default function Indicator({
                                 />
                             </label>
                         </div>
-                        <SaveButton busy={busy} enabled={!!newName.trim() && validField(weightField, newWeight)} save={addAction}>
+                        {policy && Number(newWeight) > Math.max(0, 1000 - Math.round(sum * 10)) / 10 && (
+                            <small role="alert">Máximo disponible: {Math.max(0, 1000 - Math.round(sum * 10)) / 10} %</small>
+                        )}
+                        <SaveButton
+                            busy={busy}
+                            enabled={
+                                validField(nameField, newName.trim()) &&
+                                validField(weightField, newWeight) &&
+                                (!policy || Math.round(Number(newWeight) * 10) + Math.round(sum * 10) <= 1000)
+                            }
+                            save={addAction}
+                        >
                             Agregar acción
                         </SaveButton>{' '}
                         <small>Después puedes completar sus atributos con «Editar» en su ficha.</small>

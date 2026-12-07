@@ -21,7 +21,7 @@ public sealed record MideScope(Profile Profile, Module[] Navigation, Guid Tenant
     public Module Require(string key) => Navigation.FirstOrDefault(m => m.Key == key)
         ?? throw new DomainProblem(403, ModuleDenied);
     public const string InactiveModule = "Este módulo de MIDE aún no está habilitado.";
-    public static bool Enabled(string key) => key is "administracion" or "guia" or "glosario";
+    public static bool Enabled(string key) => key is "administracion" or "guia" or "glosario" or "mapa";
     public Module Landing => Navigation.FirstOrDefault(m => m.Key == "administracion") ?? Navigation.First(m => Enabled(m.Key));
     public bool CanEdit => Profile.Has("administrador") && Navigation.Any(m => m.Key == "administracion" && m.AssignedToAdministrator);
     public void RequireEditor()
